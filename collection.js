@@ -47,9 +47,9 @@ const LibraryLab=(()=>{
   $('slots').disabled=batchActive||heavy
   $('preset').disabled=batchActive
   let note='הורדה ראשונית · '+[a,b].filter(Boolean).map(modelSize).join(' + ')
-  if(heavy)note+=' · נדרשים כמה ג״ב בזיכרון. קובץ אחד בכל פעם.'
-  if(mismatch)note+=' כל קטע מתומלל בשתי שפות להשוואה. כל מנוע עלול לשבש דיבור בשפה האחרת.'
-  if(!b)note+=' מנוע יחיד. ללא השוואה ולמידה בין נוסחים.'
+  if(heavy)note+=' · נדרשים כמה ג״ב בזיכרון'
+  if(mismatch)note+=' · כל מנוע מפיק נוסח בשפה שלו'
+  if(!b)note+=' · מנוע יחיד, ללא השוואה'
   $('modeNote').textContent=note
  }
  $('preset').onchange=()=>{
@@ -59,15 +59,51 @@ const LibraryLab=(()=>{
  for(const id of settings)$(id).onchange=()=>{$('preset').value='custom';configure()}
  $('preset').onchange()
  const ready=init()
- function navigate(toLab){
-  document.querySelector('main').hidden=toLab;$('lab').hidden=!toLab
-  for(const el of document.querySelectorAll('header button[data-show]'))el.hidden=toLab
-  $('workshop').textContent=toLab?'לעורך':'האזנה לאוסף'
-  if(toLab){audio.pause();ready.then(refresh)}else render()
-  window.scrollTo(0,0)
+ ready.then(refresh)
+ function expand(on){
+  $('advanced').hidden=!on;$('tuning').setAttribute('aria-expanded',String(on))
  }
- $('workshop').onclick=()=>navigate($('lab').hidden)
- $('goEditor').onclick=()=>navigate(false)
+ $('tuning').onclick=()=>expand($('advanced').hidden)
+ $('preset').addEventListener('change',()=>{if($('preset').value==='custom')expand(true)})
+ $('workshop').onclick=()=>$('lab').scrollIntoView()
+ $('goEditor').onclick=()=>revealEditor()
+ const drop=$('dropzone')
+ for(const type of ['dragover','drop','dragleave'])drop.addEventListener(type,e=>{
+  e.preventDefault()
+  if(type==='dragleave'&&drop.contains(e.relatedTarget))return
+  drop.classList.toggle('drag',type==='dragover'&&!batchActive)
+  if(type==='drop')local([...e.dataTransfer.files])
+ })
+ for(const type of ['dragover','drop'])window.addEventListener(type,e=>{
+  if(e.dataTransfer?.types.includes('Files'))e.preventDefault()
+ })
+ const missing=r=>r.kind==='local'&&!files.has(r.id)
+ const pending=r=>r.state!=='done'&&r.kind!=='editor'
+ const live=new Map()
+ function phase(r,text){
+  const view=live.get(r.id)
+  if(!view)return
+  view.text=text;view.changed=Date.now()
+  updateClock(view)
+ }
+ function updateClock(view){
+  if(!view.element)return
+  const now=Date.now()
+  view.element.textContent=view.text+' · זמן שחלף '+stamp((now-view.start)/1000)+
+   (now-view.changed>120000?' · אין עדכון כבר שתי דקות. אפשר לעצור ולשמור.':'')
+ }
+ function reconnect(r){
+  const input=$('relink');input.value=''
+  input.onchange=()=>{
+   const f=input.files[0]
+   if(!f||busy())return
+   if(!r.id.startsWith('local:'+identify(f)+'|'))return status('הקובץ שונה מהמקור. בחרו את אותו קובץ או הוסיפו הקלטה חדשה.')
+   files.set(r.id,f)
+   if(r.state==='error'){r.state=r.rows.length?'paused':'new';r.error='';persist(r)}
+   queue();status('הקובץ חובר מחדש.')
+  }
+  input.click()
+ }
  const busy=()=>{if(!batchActive)return false;status('יש לעצור את ההאזנה לפני שינוי האוסף.');return true}
  const page=(host,arr,no,go)=>{
   const size=14,max=Math.max(0,Math.ceil(arr.length/size)-1),p=Math.min(no,max)
@@ -82,39 +118,77 @@ const LibraryLab=(()=>{
  const state={new:'ממתין',paused:'נעצר',running:'בעיבוד',done:'הושלם',error:'שגיאה'}
  function queue(){
   const all=[...records.values()],el=$('queue');el.replaceChildren()
-  if(!all.length)el.append(node('p','האוסף ריק. בחרו הקלטות או הוסיפו את התמליל שכבר פתוח בעורך.'))
+  if(batchActive)all.sort((a,b)=>Number(live.has(b.id))-Number(live.has(a.id)))
+  $('total').textContent=all.length
+  $('lab').classList.toggle('filled',!!all.length)
+  if(!all.length){
+   const empty=node('div','','empty flex')
+   empty.append($('workshop').querySelector('svg').cloneNode(true),node('span','כאן יופיעו ההקלטות שתוסיפו','grow'))
+   if($('editor').hidden)empty.append(button('התנסות בתמליל לדוגמה',()=>$('demo').click(),'link'))
+   el.append(empty)
+  }
   for(const r of page($('qMore'),all,qPage,v=>{qPage=v;queue()})){
-   const row=node('div','','flex song'),label=node('div',r.name,'grow')
-   const note=r.kind==='local'&&!files.has(r.id)&&r.state!=='done'?' · בחרו מחדש את הקובץ להמשך':''
+   const row=node('div','','song'),top=node('div','','songtop flex'),meta=node('div','','meta grow')
+   const name=node('bdi',r.name,'filename')
+   name.dir='auto';name.title=r.name
    const elapsed=r.rows.at(-1)?.stop
    const sampleDone=r.state==='done'&&r.settings?.span&&elapsed>=r.settings.span
-   label.append(node('small',[sampleDone?'הושלמה דגימה':state[r.state],elapsed?stamp(elapsed):'',r.rows.length===1?'קטע אחד':r.rows.length+' קטעים',r.hits.length+' הצעות',r.error].filter(Boolean).join(' · ')+note))
-   const speaker=node('input');speaker.value=r.speaker;speaker.placeholder='דובר לא ידוע';speaker.maxLength=70;speaker.disabled=batchActive;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
-   speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);updateLearning();lex()}
-   row.append(label,speaker)
-   if(r.rows.length&&!batchActive)row.append(button('לעורך',()=>openRecord(r)))
-   if(sampleDone&&!batchActive&&r.kind!=='editor')row.append(button('המשך עד הסוף',async()=>{
-    r.settings.span=0;r.state='paused';await persist(r);queue()
-    status('ההקלטה מוכנה להמשך באותם מנועים. לחצו על ״התחלת האזנה״ להמשך התור.')
-   }))
-   if(r.kind!=='editor'&&r.rows.length&&!batchActive)row.append(button('איפוס',async()=>{
-    if(!confirm('לאפס את הפענוחים וההצעות של הקובץ כדי לעבד אותו מחדש?'))return
-    Object.assign(r,{rows:[],hits:[],terms:[],state:'new',settings:null,error:''});await persist(r);refresh()
-   }))
-   if(!batchActive)row.append(button('הסרה',async()=>{
-    if(!confirm('להסיר את הרשומה והפענוחים מהאוסף המקומי? קובץ המקור יישאר במקומו.'))return
-    records.delete(r.id);files.delete(r.id);await db('clips','delete',r.id).catch(warning);refresh()
-   }))
+   const offline=missing(r),view=live.get(r.id)
+   const badge=node('span',offline&&pending(r)?'נדרש חיבור':sampleDone?'הדגימה מוכנה':state[r.state],'badge '+(offline&&pending(r)?'disconnected':r.state))
+   const icon=node('span','','fileicon')
+   icon.append($(r.kind==='editor'?'workshop':'dropzone').querySelector('svg.ic').cloneNode(true))
+   const origin=r.kind==='editor'?'תמליל':r.kind==='drive'?'Google Drive':'מחשב'
+   const duration=elapsed?stamp(elapsed):''
+   const detail=[origin,r.speaker,r.rows.length?(r.rows.length===1?'קטע אחד':r.rows.length+' קטעים'):'',duration&&('תומללו '+duration),r.hits.length?r.hits.length+' הצעות':'']
+   if(r.rows.length&&r.settings&&pending(r))detail.push([r.settings.model,r.settings.second].filter(Boolean).map(m=>choiceNames[m]).join(' + '))
+   meta.append(name,node('small',detail.filter(Boolean).join(' · ')))
+   top.append(icon,meta,badge)
+   row.append(top)
+   if(!batchActive){
+    if(offline)top.append(button('חיבור מחדש',()=>reconnect(r),'soft'))
+    if(r.rows.length)top.append(button('לעורך',()=>openRecord(r),'soft'))
+    if(sampleDone&&r.kind!=='editor')top.append(button('המשך עד הסוף',async()=>{
+     r.settings.span=0;r.state='paused';await persist(r);queue()
+     status('ההקלטה מוכנה להמשך באותם מנועים. לחצו על ״התחלת תמלול״ להמשך התור.')
+    }))
+    const more=node('div','','more flex');more.hidden=true
+    const toggle=button('•••',()=>{more.hidden=!more.hidden;toggle.setAttribute('aria-expanded',String(!more.hidden))},'bare dots')
+    toggle.setAttribute('aria-label','פעולות נוספות עבור '+r.name);toggle.setAttribute('aria-expanded','false')
+    top.append(toggle)
+    const speaker=node('input');speaker.value=r.speaker;speaker.placeholder='שם הדובר';speaker.maxLength=70;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
+    speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);updateLearning();lex();detail[1]=r.speaker;meta.lastChild.textContent=detail.filter(Boolean).join(' · ')}
+    more.append(speaker)
+    if(r.kind!=='editor'&&r.rows.length)more.append(button('איפוס',async()=>{
+     if(!confirm('לאפס את הפענוחים וההצעות של הקובץ כדי לעבד אותו מחדש?'))return
+     Object.assign(r,{rows:[],hits:[],terms:[],state:'new',settings:null,error:''});await persist(r);refresh()
+    }))
+    more.append(button('הסרה',async()=>{
+     if(!confirm('להסיר את הרשומה והפענוחים מהאוסף המקומי? קובץ המקור יישאר במקומו.'))return
+     records.delete(r.id);files.delete(r.id);await db('clips','delete',r.id).catch(warning);refresh()
+    },'danger'))
+    row.append(more)
+   }
+   if(!offline&&r.state==='error')row.append(node('p',r.error,'issue'))
+   if(view&&r.state==='running'){
+    view.element=node('small','','phase');updateClock(view)
+    row.append(view.element)
+    if(r.settings.span){
+     const meter=node('progress')
+     meter.max=r.settings.span;meter.value=elapsed||0;meter.setAttribute('aria-label','שמע שתומלל בדגימה')
+     row.append(meter)
+    }
+   }
    el.append(row)
   }
-  $('batchStart').disabled=batchActive;$('batchStop').disabled=!batchActive
-  for(const x of document.querySelectorAll('#lab .settings select,#addDrive,#addDir,#addMany,#fromEditor,#group,#cleanLab'))x.disabled=batchActive
+  $('batchStart').hidden=batchActive;$('batchStart').disabled=batchActive||!all.some(r=>pending(r)&&!missing(r))
+  $('batchStop').hidden=!batchActive;$('batchStop').disabled=!batchActive
+  for(const x of document.querySelectorAll('#options select,#addDrive,#addDir,#addMany,#fromEditor,#group,#cleanLab'))x.disabled=batchActive
   configure()
  }
  function refresh(){
   if(!batchActive)updateLearning()
   queue();lex()
-  if(!batchActive)status(records.size+' באוסף · '+[...records.values()].filter(x=>x.state==='done').length+' הושלמו')
+  if(!batchActive)status([...records.values()].some(r=>pending(r)&&missing(r))?'חברו מחדש קבצים מהמחשב כדי להמשיך בתמלול שלהם.':'')
  }
  function decision(id,from,to,accept){
   if(!norm(from)||!norm(to)||from.length>100||to.length>100||from.trim().split(/\s+/).length>5)return alert('בדקו את שני הביטויים. עד חמש מילים במקור.')
@@ -151,9 +225,18 @@ const LibraryLab=(()=>{
   throw Error('בחרו מחדש את הקובץ המקומי.')
  }
  async function openRecord(r){
-  if(busy()||!protect())return
+  if(busy())return
+  if(doc.collectionId===r.id&&doc.rows.length===r.rows.length&&r.rows.every((x,i)=>x.a===doc.rows[i].a&&x.t===doc.rows[i].t)){
+   revealEditor()
+   if(!recording&&r.kind!=='editor'){
+    const target=doc
+    try{const f=await fileFor(r);if(doc===target&&!recording)attachRecording(f)}catch(e){if(doc===target)say(e.message)}
+   }
+   return
+  }
+  if(!protect())return
   replace({collectionId:r.id,name:r.name,dict:doc.dict,alt:choiceNames[r.settings?.second]||'נוסח נוסף',rows:r.rows.map(x=>({...x}))})
-  navigate(false);say('נפתח עותק מהאוסף. אפשר לערוך אותו ולצרף שוב ללימוד.')
+  revealEditor();say('נפתח עותק מהאוסף. אפשר לערוך אותו ולצרף שוב ללימוד.')
   if(r.kind==='editor')return
   const target=doc
   try{const f=await fileFor(r);if(doc===target&&!recording)attachRecording(f)}catch(e){if(doc===target)say(e.message)}
@@ -194,8 +277,9 @@ const LibraryLab=(()=>{
    if(!/^audio\//.test(f.type)&&!/[.](ogg|opus|mp3|m4a|wav|flac|webm)$/i.test(f.name))continue
    const id='local:'+identify(f)+'|'+f.webkitRelativePath
    files.set(id,f);if(insert(item(id,f.name,'local')))count++
+   else if(records.get(id).state==='error'){const old=records.get(id);old.state=old.rows.length?'paused':'new';old.error='';persist(old)}
   }
-  refresh();status('נוספו '+count+' הקלטות. קבצים זהים ברשימה חוברו מחדש.')
+  refresh();status(count?'נוספו '+count+' הקלטות.':selected.some(f=>files.has('local:'+identify(f)+'|'+f.webkitRelativePath))?'הקבצים כבר בתור וחוברו מחדש.':'בחרו קובצי שמע נתמכים. להוספת תיקייה לחצו על ״תיקייה״.')
  }
  function drive(items,skipped=0){
   if(busy())return
@@ -217,7 +301,7 @@ const LibraryLab=(()=>{
  }
  $('fromEditor').onclick=async()=>{
   if(busy()||job)return
-  if(doc.demo)return status('פתחו תמליל אמיתי בעורך. הדוגמה אינה משתתפת בלימוד.')
+  if(doc.demo)return say('הדוגמה אינה משתתפת בלימוד. פתחו תמליל משלכם.')
   if(!doc.rows.some(r=>r.ok||r.b||r.second)&&!confirm('קיים נוסח יחיד. יופקו רק התאמות למילון הבסיס. להמשיך?'))return
   status('מנתח את התמליל…');await ready
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(doc.rows.map(r=>[r.t,r.a]))))
@@ -226,7 +310,7 @@ const LibraryLab=(()=>{
   if(records.has(id)&&!confirm('התמליל כבר באוסף. לעדכן אותו עם העריכות האחרונות?'))return
   const r=records.get(id)||item(id,String(doc.name),'editor')
   r.rows=doc.rows.map(x=>({...x}));r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);if(r.kind==='editor')r.state='done'
-  records.set(id,r);await persist(r);refresh()
+  records.set(id,r);await persist(r);refresh();say('התמליל נוסף לאוסף. להצעות פתחו את המילון.')
  }
  function halt(){
   if(!batchActive)return
@@ -235,13 +319,14 @@ const LibraryLab=(()=>{
   status('עוצר לאחר שמירת הקטעים שהושלמו…')
  }
  $('batchStop').onclick=halt
- const worker=()=>({worker:new Worker('recognition.js?v=6'),abort:new AbortController(),batch:true})
+ const worker=()=>({worker:new Worker('recognition.js?v=7'),abort:new AbortController(),batch:true})
  async function lane(todo,total){
   // One worker per model in a lane, reused across recordings.
   const pool=new Map()
   const get=m=>{if(!pool.has(m)){const w=worker();pool.set(m,w);workers.push(w)}return pool.get(m)}
   while(todo.length&&!cancelled){
    const r=todo.shift(),cfg=r.settings
+   live.set(r.id,{start:Date.now(),changed:Date.now(),text:'קורא את הקובץ'})
    r.state='running';r.error='';queue()
    try{
     for(const [m,w] of pool)if(m!==cfg.model&&m!==cfg.second){w.worker.terminate();pool.delete(m)}
@@ -252,13 +337,17 @@ const LibraryLab=(()=>{
     for await(const pcm of windows(f,next,cfg.span||Infinity,()=>!cancelled,true)){
      if(cancelled)break
      const t=next,stop=Math.round(next*16000+pcm.length)/16000
-     status('קבצים שנלקחו לעיבוד '+(total-todo.length)+' מתוך '+total+' · '+r.name+' · '+stamp(t))
+     const completed=total-todo.length-live.size
+     status('הסתיימו '+completed+' מתוך '+total+' · כעת בעיבוד '+live.size)
+     const report=msg=>phase(r,msg+' · קטע '+(r.rows.length+1))
+     main.report=report;report('מכין את הקטע')
+     if(cfg.second)get(cfg.second).report=report
      const copy=cfg.second?pcm.slice():null
      const a=await infer(main,pcm,cfg.model,languageFor(cfg.model)||cfg.lang)
      if(cancelled)break
      const b=copy?await infer(get(cfg.second),copy,cfg.second,languageFor(cfg.second)||cfg.lang):undefined
      if(cancelled)break
-     r.rows.push({t,stop,a:a||'[לא פוענח]',b});next=stop;await persist(r);queue()
+     r.rows.push({t,stop,a:a||'[לא פוענח]',b});next=stop;await persist(r);phase(r,'קורא שמע');queue()
     }
     if(!cancelled&&!r.rows.length)throw Error('לא נמצא שמע נתמך.')
     r.state=cancelled?'paused':'done'
@@ -269,7 +358,7 @@ const LibraryLab=(()=>{
     pool.clear()
    }finally{
     if(r.state==='running')r.state='paused'
-    r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);await persist(r);if(!batchActive)updateLearning();queue();lex()
+    r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);await persist(r);live.delete(r.id);if(!batchActive)updateLearning();queue();lex()
    }
   }
  }
@@ -279,19 +368,22 @@ const LibraryLab=(()=>{
   const cfg={model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
   if(cfg.second===cfg.model)return status('בחרו שני מודלים שונים, או מנוע יחיד.')
   if(heavyModel(cfg.model)&&heavyModel(cfg.second))return status('כדי לחסוך בזיכרון בחרו רק מנוע גדול אחד לצד Zipformer, Base או Tiny.')
-  const todo=[...records.values()].filter(r=>r.state!=='done'&&r.kind!=='editor')
+  const todo=[...records.values()].filter(r=>pending(r)&&!missing(r))
   if(!todo.length)return status('לא נותרו קבצים בתור. הוסיפו הקלטות או אפסו רשומה לעיבוד חוזר.')
   for(const r of todo)if(!r.rows.length||!r.settings)r.settings={...cfg}
   const n=todo.length,heavy=todo.some(r=>[r.settings.model,r.settings.second].some(heavyModel))
   const limit=Math.min(n,heavy?1:+$('slots').value)
-  batchActive=true;cancelled=false;workers=[];queue()
+  batchActive=true;cancelled=false;workers=[];qPage=0;queue()
+  const timer=setInterval(()=>live.forEach(updateClock),1000)
+  status('מכין את התור לעיבוד')
   let unexpected=false
   try{unexpected=(await Promise.allSettled(Array.from({length:limit},()=>lane(todo,n)))).some(r=>r.status==='rejected')}
   finally{
+   clearInterval(timer);live.clear()
    for(const w of workers)w.worker.terminate()
    workers=[];batchActive=false;refresh()
-   const failed=[...records.values()].filter(r=>r.state==='error').length
-   status((unexpected?'חלק מהעיבוד נכשל. בדקו את הרשומות ונסו שנית.':cancelled?'ההאזנה נעצרה. לחצו על התחלה להמשך.':'ההאזנה הסתיימה.')+(failed?' קבצים שלא הושלמו · '+failed:''))
+   const failed=[...records.values()].filter(r=>r.state==='error'&&!missing(r)).length
+   status((unexpected?'חלק מהעיבוד נכשל. בדקו את הרשומות ונסו שנית.':cancelled?'התמלול נעצר. קטעים שהושלמו נשמרו.':'התמלול הסתיים.')+(failed?' קבצים שלא הושלמו · '+failed:'')+([...records.values()].some(r=>pending(r)&&missing(r))?' דילגנו על הקלטות שדורשות חיבור מחדש.':''))
   }
  }
  $('saveLex').onclick=()=>download('json',JSON.stringify({format:'kol-dictionary-1',terms:sharedTerms}),'kol-dictionary')
@@ -305,8 +397,8 @@ const LibraryLab=(()=>{
     if(decisions.has(id))continue
     const rule={id,from,to,accept:true};decisions.set(id,rule);await db('lexicon','put',rule,id)
    }
-   sync();lex();status('המילון נטען.')
-  }catch{status('ייבוא המילון נכשל. בדקו שהקובץ הוא גיבוי מילון תקין.')}
+   sync();lex();$('dictionaryMsg').textContent='המילון נטען.'
+  }catch{$('dictionaryMsg').textContent='ייבוא המילון נכשל. בדקו שהקובץ הוא גיבוי מילון תקין.'}
  }
  $('cleanLab').onclick=async()=>{
   if(busy()||!confirm('למחוק את כל הפענוחים וההחלטות במילון המשותף בדפדפן? קובצי המקור והעורך לא יימחקו.'))return

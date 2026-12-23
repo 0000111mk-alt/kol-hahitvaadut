@@ -34,7 +34,8 @@ self.onmessage=async({data:{pcm,model,language}})=>{
   for(const x of pcm){energy+=x*x;peak=Math.max(peak,Math.abs(x))}
   if(!pcm.length||energy/pcm.length<1e-8||peak<.001){postMessage({text:'[שמע חלש או שקט]'});return}
   if(peak<.22){const gain=Math.min(12,.65/peak);for(let i=0;i<pcm.length;i++)pcm[i]*=gain}
-  if(!recognizer)recognizer=await initialize(model)
+  if(!recognizer){postMessage({stage:'load'});recognizer=await initialize(model)}
+  postMessage({stage:'decode'})
   let text=await recognizer(pcm,language)
   if(/(.{4,40}?)\1{3,}/u.test(text))text='[חזרה חשודה לבדיקה] '+text
   postMessage({text})

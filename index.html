@@ -2,12 +2,61 @@
 <html lang="he" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin"><title>קול ההתוועדות · תמלול והגהה</title>
-<link rel="stylesheet" href="style.css?v=2"></head>
+<link rel="stylesheet" href="style.css?v=7"></head>
 <body>
-<header><div class="wrap flex"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><b class="brand">קול ההתוועדות</b><span class="tag">גרסת ניסיון</span><span class="grow"></span><button id="workshop">האזנה לאוסף</button><button data-show="dictionary">מילון</button><button data-show="help">הדרכה</button><button class="primary" data-show="downloadMenu">ייצוא ↓</button></div></header>
+<header><div class="wrap flex">
+<div class="brand flex"><span class="logo"><svg aria-hidden="true" class="ic i-wave" viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 2v20M14 8v8M18 4v16M22 10v4"/></svg></span>קול ההתוועדות</div>
+<span class="grow"></span>
+<button class="bare" data-show="dictionary"><svg aria-hidden="true" class="ic i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/></svg>מילון</button>
+<button class="bare" data-show="help" aria-label="עזרה"><svg aria-hidden="true" class="ic i-help" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3h.01"/></svg><span>עזרה</span></button>
+</div></header>
 <main class="wrap">
-<div class="flex heading"><div class="grow"><small id="status">עבודה מקומית בדפדפן</small><h1 id="title"></h1></div>
-<button data-show="open">פתיחת תמליל</button><button id="connect">בחירת הקלטה</button><button class="primary" data-show="recognize">תמלול חדש ＋</button></div>
+<section id="lab" aria-labelledby="heading">
+<div class="flex heading"><h1 class="grow" id="heading">תמלול הקלטות</h1>
+<button class="bare" data-show="open"><svg aria-hidden="true" class="ic i-load" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h7M8 16h5"/></svg>פתיחת תמליל</button>
+<button class="soft" id="goEditor" hidden><svg aria-hidden="true" class="ic i-edit" viewBox="0 0 24 24"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>לעורך</button></div>
+<div class="panel compose">
+<div id="dropzone">
+<svg class="waves" viewBox="0 0 432 180" aria-hidden="true" preserveAspectRatio="none"><g id="bars"><rect x="0" y="56.1" width="4" height="67.8" rx="2" opacity="0.68"/><rect x="8" y="62.0" width="4" height="56.0" rx="2" opacity="0.67"/><rect x="16" y="56.4" width="4" height="67.2" rx="2" opacity="0.65"/><rect x="24" y="67.8" width="4" height="44.3" rx="2" opacity="0.64"/><rect x="32" y="74.3" width="4" height="31.4" rx="2" opacity="0.63"/><rect x="40" y="74.1" width="4" height="31.8" rx="2" opacity="0.62"/><rect x="48" y="74.4" width="4" height="31.2" rx="2" opacity="0.60"/><rect x="56" y="79.3" width="4" height="21.4" rx="2" opacity="0.59"/><rect x="64" y="80.9" width="4" height="18.2" rx="2" opacity="0.58"/><rect x="72" y="83.0" width="4" height="14.0" rx="2" opacity="0.57"/><rect x="80" y="79.8" width="4" height="20.3" rx="2" opacity="0.55"/><rect x="88" y="79.9" width="4" height="20.1" rx="2" opacity="0.54"/><rect x="96" y="79.5" width="4" height="20.9" rx="2" opacity="0.53"/><rect x="104" y="79.4" width="4" height="21.1" rx="2" opacity="0.52"/><rect x="112" y="78.1" width="4" height="23.8" rx="2" opacity="0.50"/><rect x="120" y="71.1" width="4" height="37.8" rx="2" opacity="0.49"/><rect x="128" y="73.4" width="4" height="33.1" rx="2" opacity="0.48"/><rect x="136" y="75.4" width="4" height="29.2" rx="2" opacity="0.47"/><rect x="144" y="77.4" width="4" height="25.2" rx="2" opacity="0.45"/><rect x="152" y="82.7" width="4" height="14.6" rx="2" opacity="0.44"/><rect x="160" y="83.3" width="4" height="13.4" rx="2" opacity="0.43"/><rect x="168" y="83.3" width="4" height="13.3" rx="2" opacity="0.42"/><rect x="176" y="84.2" width="4" height="11.7" rx="2" opacity="0.40"/><rect x="184" y="84.5" width="4" height="11.0" rx="2" opacity="0.39"/><rect x="192" y="84.3" width="4" height="11.4" rx="2" opacity="0.38"/><rect x="200" y="85.3" width="4" height="9.4" rx="2" opacity="0.37"/><rect x="208" y="81.8" width="4" height="16.4" rx="2" opacity="0.35"/><rect x="216" y="78.5" width="4" height="23.1" rx="2" opacity="0.34"/><rect x="224" y="76.4" width="4" height="27.2" rx="2" opacity="0.33"/><rect x="232" y="77.2" width="4" height="25.7" rx="2" opacity="0.31"/><rect x="240" y="70.8" width="4" height="38.4" rx="2" opacity="0.30"/><rect x="248" y="75.2" width="4" height="29.5" rx="2" opacity="0.29"/><rect x="256" y="60.8" width="4" height="58.4" rx="2" opacity="0.28"/><rect x="264" y="63.2" width="4" height="53.7" rx="2" opacity="0.26"/><rect x="272" y="70.5" width="4" height="39.0" rx="2" opacity="0.25"/><rect x="280" y="76.5" width="4" height="27.0" rx="2" opacity="0.24"/><rect x="288" y="74.1" width="4" height="31.9" rx="2" opacity="0.23"/><rect x="296" y="80.1" width="4" height="19.7" rx="2" opacity="0.21"/><rect x="304" y="81.2" width="4" height="17.6" rx="2" opacity="0.20"/><rect x="312" y="82.8" width="4" height="14.5" rx="2" opacity="0.19"/><rect x="320" y="83.8" width="4" height="12.4" rx="2" opacity="0.18"/><rect x="328" y="83.2" width="4" height="13.6" rx="2" opacity="0.16"/><rect x="336" y="80.9" width="4" height="18.1" rx="2" opacity="0.15"/><rect x="344" y="80.5" width="4" height="19.1" rx="2" opacity="0.14"/><rect x="352" y="81.4" width="4" height="17.1" rx="2" opacity="0.13"/><rect x="360" y="80.1" width="4" height="19.9" rx="2" opacity="0.11"/><rect x="368" y="76.6" width="4" height="26.8" rx="2" opacity="0.10"/><rect x="376" y="82.9" width="4" height="14.3" rx="2" opacity="0.09"/><rect x="384" y="83.7" width="4" height="12.6" rx="2" opacity="0.08"/><rect x="392" y="82.3" width="4" height="15.3" rx="2" opacity="0.06"/><rect x="400" y="84.9" width="4" height="10.2" rx="2" opacity="0.05"/><rect x="408" y="85.5" width="4" height="9.1" rx="2" opacity="0.04"/><rect x="416" y="86.4" width="4" height="7.1" rx="2" opacity="0.03"/><rect x="424" y="87.0" width="4" height="5.9" rx="2" opacity="0.01"/></g></svg><svg class="waves" viewBox="0 0 432 180" aria-hidden="true" preserveAspectRatio="none"><use href="#bars"/></svg>
+<div class="dropbody">
+<div class="art"><svg aria-hidden="true" class="ic i-wave" viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 2v20M14 8v8M18 4v16M22 10v4"/></svg></div>
+<div class="prompt"><h2>גררו לכאן הקלטות</h2><p>אפשר להוסיף כמה קבצים יחד, גם הקלטות ארוכות</p></div>
+<div class="flex uploads">
+<button id="addMany" class="primary"><svg aria-hidden="true" class="ic i-up" viewBox="0 0 24 24"><path d="M12 16V3M7 8l5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>בחירה מהמחשב</button>
+<button id="addDrive"><svg aria-hidden="true" viewBox="0 0 24 21" class="ic drive"><path fill="#00832d" d="M8 0h8l-4 7z"/><path fill="#00ac47" d="M8 0l4 7-4 7H0z"/><path fill="#ffba00" d="M16 0l8 14h-8l-4-7z"/><path fill="#2684fc" d="M8 14h8l4 7H4z"/><path fill="#0066da" d="M0 14h8l-4 7z"/><path fill="#ea4335" d="M16 14h8l-4 7z"/></svg><span dir="ltr">Google Drive</span></button>
+<button id="addDir"><svg aria-hidden="true" class="ic i-folder" viewBox="0 0 24 24"><path d="M2 7V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7zM2 10h20"/></svg>תיקייה</button>
+</div>
+</div>
+</div>
+<div id="options">
+<div class="fields">
+<label><svg aria-hidden="true" class="ic i-wave" viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 2v20M14 8v8M18 4v16M22 10v4"/></svg>מסלול תמלול
+<select id="preset" class="grow"><option value="quality">עברית · השוואת שני מנועים</option><option value="fast">עברית · חסכוני</option><option value="mixed">עברית ויידיש · שני נוסחים</option><option value="yiddish">יידיש · מנוע ייעודי</option><option value="custom">בחירה ידנית</option></select></label>
+<label><svg aria-hidden="true" class="ic i-time" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"/></svg>היקף לכל הקלטה<select id="span"><option value="84">דגימה של 84 שניות</option><option value="28">דגימה של 28 שניות</option><option value="280">4:40 דקות ראשונות</option><option value="0">הקלטה מלאה</option></select></label>
+<button id="tuning" class="bare" aria-expanded="false" aria-controls="advanced"><svg aria-hidden="true" class="ic i-tune" viewBox="0 0 24 24"><path d="M3 6h5m5 0h8M3 17h9m5 0h4M13 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg>מתקדם</button>
+<button class="primary run" id="batchStart" disabled><svg aria-hidden="true" class="ic i-play" viewBox="0 0 24 24"><path d="M6 4a1 1 0 0 1 1.5-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 6 20Z"/></svg>התחלת תמלול</button>
+<button class="run" id="batchStop" hidden><svg aria-hidden="true" class="ic i-pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg>עצירה ושמירה</button>
+</div>
+<div id="advanced" hidden><div class="settings">
+<label>שם הדובר לקבצים חדשים<input id="group" placeholder="אפשר להשאיר ריק" maxlength="70"></label>
+ 
+ <label>מנוע ראשי<select id="primaryModel"><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="zip">Zipformer · עברית מהירה</option><option value="yit">יידיש · YiddishTools Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option></select></label>
+ <label>השוואה<select id="otherModel"><option value="">מנוע יחיד</option><option value="zip">Zipformer · עברית מהירה</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="yit">יידיש · YiddishTools Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option></select></label>
+ <label>שפה ל־Tiny ול־Base<select id="spoken"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
+ <label>במקביל<select id="slots"><option value="1">קובץ אחד</option><option value="2">2 קבצים</option><option value="3">3 קבצים</option></select></label>
+
+</div><details><summary>קבצים גדולים וזמני עיבוד</summary><p>התוכנה קוראת את השמע בחלקים. בחרו ״הקלטה מלאה״ לעיבוד מעבר לדגימת הפתיחה. אחרי דגימה אפשר לבחור ״המשך עד הסוף״ ואז ״התחלת תמלול״. בקובצי MP3 מסוימים חזרה לנקודה מאוחרת דורשת סריקה מחדש. דרייב עלול לבקש כניסה חוזרת. מחשב חלש או הקלטה בת כמה שעות? נסו תחילה את המסלול החסכוני. אל תסגרו את הלשונית בזמן העיבוד.</p></details>
+</div>
+<p id="modeNote"></p></div></div>
+<section class="panel queuePanel">
+<div class="flex qhead"><h2>תור ההקלטות</h2><span id="total">0</span><span class="grow" role="status" id="batchStatus"></span></div>
+<div id="queue"></div><div id="qMore" class="flex"></div>
+</section>
+</section>
+<section id="editor" hidden aria-labelledby="title">
+<div class="heading flex"><div class="grow"><small id="status">עבודה מקומית בדפדפן</small><h1 id="title"></h1></div>
+<button id="workshop"><svg aria-hidden="true" class="ic i-list" viewBox="0 0 24 24"><path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/></svg>לתור</button>
+<button class="primary" data-show="downloadMenu"><svg aria-hidden="true" class="ic i-down" viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5M4 17v4h16v-4"/></svg>ייצוא</button></div>
 <section class="player"><div class="flex audiohead"><strong id="audioName">לא נבחרה הקלטה</strong><span class="grow"></span><span id="clock" dir="ltr">00:00:00</span></div>
 <div class="flex strip"><button id="play" aria-label="ניגון או השהיה" disabled>▶</button><button id="back" aria-label="חזרה בחמש שניות" dir="ltr" disabled>−5</button>
 <div class="track grow"><canvas id="wave"></canvas><input id="slider" type="range" min="0" max="100" step=".05" value="0" disabled aria-label="דילוג בהקלטה"></div>
@@ -15,47 +64,22 @@
 <label><input type="checkbox" id="loop"> לולאה</label></div>
 <div id="info" role="status"></div><div class="flex" id="running" hidden><progress id="progress"></progress><button id="stop">עצירה ושמירת ההתקדמות</button></div>
 <audio id="audio"></audio></section>
-<div class="layout">
-<aside><div class="sidehead"><div class="flex"><h2 class="grow">קטעי התמליל</h2><span id="counter"></span></div><div class="flex"><input id="search" placeholder="חיפוש בטקסט" type="search" aria-label="חיפוש בטקסט"><select id="filter" aria-label="סינון קטעים"><option value="all">הכול</option><option value="todo">טרם אושרו</option><option value="diff">מחלוקות</option><option value="gap">חוסרים</option><option value="ideas">הצעות</option><option value="ok">אושרו</option></select></div><progress id="approval"></progress></div><div id="list"></div></aside>
-<section class="desk">
+
+<div class="flex tools"><button id="connect">חיבור הקלטה</button><button data-show="recognize">תמלול ובדיקת קטע</button><button id="fromEditor">לימוד מהתמליל</button></div>
+<div class="layout"><aside><div class="sidehead"><div class="flex"><h2 class="grow">קטעי התמליל</h2><span id="counter"></span></div><div class="flex"><input id="search" placeholder="חיפוש בטקסט" type="search" aria-label="חיפוש בטקסט"><select id="filter" aria-label="סינון קטעים"><option value="all">הכול</option><option value="todo">טרם אושרו</option><option value="diff">מחלוקות</option><option value="gap">חוסרים</option><option value="ideas">הצעות</option><option value="ok">אושרו</option></select></div><progress id="approval"></progress></div><div id="list"></div></aside>
+<section class="desk" id="writing">
 <div class="flex"><b id="where" class="grow"></b><button id="prev">→ הקודם</button><button id="next">הבא ←</button></div>
 <div class="flex block"><h2 class="grow">השוואת נוסחים</h2><button id="compare">הוספת נוסח להשוואה</button></div><div id="variants"></div>
-<div class="flex block"><h2 class="grow">נוסח ערוך</h2><button id="hear">שמיעת הקטע ◁</button></div>
+<div class="flex block"><h2 class="grow">נוסח ערוך</h2><button id="hear">שמיעת הקטע</button></div>
 <textarea id="edit" rows="4" aria-label="נוסח ערוך"></textarea>
 <div class="flex"><span id="state" class="grow"></span><button id="reset">חזרה למקור</button><button class="primary" id="approve">אישור והמשך ✓</button></div>
 <div class="block"><h2>הצעות מהמילון</h2><div id="ideas"></div></div>
-<div class="block"><div class="flex"><h2 class="grow">מקורות מקומיים</h2><button id="source">בחירת קובץ מקורות</button></div><div id="hits"></div></div>
+<details class="block"><summary>מקורות מקומיים</summary><div class="flex"><button id="source">בחירת קובץ מקורות</button></div><div id="hits"></div></details>
 </section></div>
-<footer>העבודה נשארת בדפדפן הזה. לגיבוי מלא של הטקסט והעריכות מומלץ לייצא קובץ פרויקט. השמע נשמר אצלכם בנפרד.</footer></main>
-<section id="lab" hidden class="wrap">
- <div class="flex heading"><div class="grow"><small>ספריית שמע מקומית</small><h1>האזנה ולימוד מילון</h1></div><button id="goEditor">חזרה לעורך ←</button></div>
- <section class="desk collection">
- <div class="flex"><h2 class="grow">הוספת הקלטות</h2><button id="addDrive" class="primary">Google Drive</button><button id="addMany">קבצים מהמחשב</button><button id="addDir">תיקייה שלמה</button><button id="fromEditor">לימוד מהתמליל בעורך</button></div>
- <p>אפשר לצרף הקלטות מכמה דוברים. שם הדובר משמש לספירה בלבד. אין זיהוי קולי של אנשים. הרשימה נשמרת בדפדפן, והשמע נשאר בקובצי המקור.</p>
- <div class="flex" id="modes"><label for="preset"><strong>מסלול האזנה</strong></label>
-<select id="preset" class="grow"><option value="quality">עברית · השוואה בין שני מנועים</option><option value="fast">עברית · חסכוני להקלטות ארוכות</option><option value="mixed">עברית ויידיש · שני נוסחים נפרדים</option><option value="yiddish">יידיש · מנוע ייעודי</option><option value="custom">בחירה ידנית</option></select></div>
-<div class="flex settings">
- <label>שם הדובר לקבצים חדשים<input id="group" placeholder="אפשר להשאיר ריק" maxlength="70"></label>
- <label>היקף לכל הקלטה<select id="span"><option value="84">84 שניות ראשונות</option><option value="28">28 שניות ראשונות</option><option value="280">4:40 דקות ראשונות</option><option value="0">הקלטה מלאה</option></select></label>
- <label>מנוע ראשי<select id="primaryModel"><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="zip">Zipformer · עברית מהירה</option><option value="yit">יידיש · YiddishTools Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option></select></label>
- <label>השוואה<select id="otherModel"><option value="">מנוע יחיד</option><option value="zip">Zipformer · עברית מהירה</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="yit">יידיש · YiddishTools Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option></select></label>
- <label>שפה ל־Tiny ול־Base<select id="spoken"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
- <label>במקביל<select id="slots"><option value="1">קובץ אחד</option><option value="2">2 קבצים</option><option value="3">3 קבצים</option></select></label>
- </div>
- <p id="modeNote" role="status"></p>
- <details><summary>קבצים גדולים וזמני עיבוד</summary><p>התוכנה קוראת את השמע בחלקים. בחרו ״הקלטה מלאה״ לעיבוד מעבר לדגימת הפתיחה. אחרי דגימה אפשר לבחור ״המשך עד הסוף״ ואז ״התחלת האזנה״. בקובצי MP3 מסוימים חזרה לנקודה מאוחרת דורשת סריקה מחדש. דרייב עלול לבקש כניסה חוזרת. מחשב חלש או הקלטה בת כמה שעות? נסו תחילה את המסלול החסכוני. אל תסגרו את הלשונית בזמן העיבוד.</p></details>
- <div class="flex runbar"><button class="primary" id="batchStart">התחלת האזנה</button><button id="batchStop" disabled>עצירה</button><span class="grow" id="batchStatus" role="status"></span><button id="saveLex">ייצוא מילון</button><button id="loadLex">ייבוא מילון</button></div>
- <div id="queue"></div><div id="qMore" class="flex"></div>
- </section>
- <section class="desk collection">
- <div class="flex"><h2 class="grow">מילון מתפתח</h2><select id="lexView"><option value="new">הצעות חדשות</option><option value="learned">נלמד מהאוסף</option><option value="cross">מספר דוברים</option><option value="words">מילים חוזרות</option><option value="accepted">אושרו</option><option value="rejected">נדחו</option></select><input type="search" placeholder="חיפוש ביטוי" id="lexSearch" aria-label="חיפוש ביטוי"></div>
- <p>בראש הרשימה מופיעות הצעות שחזרו אצל כמה דוברים. בתצוגת ״מילים חוזרות״ מוצעות מילים ארוכות שנמצאו בשני נוסחים בשתי הקלטות לפחות. אפשר לאשר כתיב מועדף להצעות לפי דמיון פונטי. גם שני מנועים עלולים לטעות יחד. רק אישור מפורש מוסיף ערך למילון המשותף לכל העבודות בדפדפן זה. האישור לא משנה תמלילים קיימים ולא מאמן מחדש את המודל.</p>
- <div class="runbar"><div class="flex"><strong id="learnCount" class="grow"></strong><label><input type="checkbox" id="autoLearn" checked> הצגה בעורך</label></div>
-<p>בתצוגת ״נלמד מהאוסף״ תראו מחלוקות בין נוסחים שיש להן כתיב נתמך בשני מקורות נוספים לפחות. לחצו על ״הקשר ושמע״ לבדיקת הדוגמאות. בעורך הן מסומנות ״מהאוסף״. הצעות אלה יכולות להשתנות כשמוסיפים או מסירים הקלטות. הן לא משנות טקסט בעצמן.</p></div>
-<div id="lexList"></div><div class="flex" id="lMore"></div>
- <details><summary>נתונים ופרטיות</summary><p>קובצי שמע גדולים שנבחרו מדרייב נקראים בחלקים ישירות לדפדפן בעת העיבוד או הניגון. כשתפתחו את האתר מחדש תצטרכו לבחור מחדש קבצים מקומיים או להתחבר ל־Google. נתוני הלימוד, שמות הקבצים, הדוברים ותוצאות הזיהוי נשמרים באחסון האתר בדפדפן. אל תשתמשו בפרופיל משותף למידע רגיש. שמרו גיבוי של המילון לפני ניקוי נתונים.</p><button id="cleanLab">מחיקת נתוני האוסף והמילון המשותף</button></details>
- </section>
+
 </section>
+<footer class="flex"><svg aria-hidden="true" class="ic i-lock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 1 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2M12 14v3"/></svg>התמלול מתבצע במכשיר שלך<span>·</span><a href="privacy.html" target="_blank" rel="noreferrer">פרטיות</a></footer>
+</main>
 <dialog id="driveDialog"><h2>בחירה מ־Google Drive</h2>
 <p>בחרו רק קובצי שמע שתרצו לעבד. באתר נעשה שימוש בקריאה בלבד. חלון ההסכמה של Google כולל גם אפשרות לערוך את הקבצים שנבחרו, כחלק מהרשאת drive.file. התוכנה אינה משנה דבר בדרייב. <a href="privacy.html" target="_blank" rel="noopener noreferrer">מדיניות פרטיות</a></p>
 <div class="flex"><label for="gSource"><strong>איפה לחפש?</strong></label>
@@ -68,18 +92,26 @@
 <label>מזהה לקוח אינטרנטי<input id="cid" dir="ltr" autocomplete="off" placeholder="OAuth client ID"></label>
 <label>מספר פרויקט<input id="pid" inputmode="numeric" dir="ltr" autocomplete="off"></label>
 <label>מפתח דפדפן מוגבל<input id="pickerKey" type="password" autocomplete="off" dir="ltr"></label>
-<p><label style="display:block"><input type="checkbox" id="keepConfig" style="width:auto"> לזכור את פרטי היישום במחשב פרטי זה</label>ברירת המחדל היא שמירה בלשונית בלבד. אם תסמנו את התיבה ותלחצו ״הכנת חיבור״, מזהה הלקוח, מספר הפרויקט ומפתח הדפדפן המוגבל יישמרו ללא הצפנה באחסון האתר בדפדפן. קוד אחר באותו מקור יכול לקרוא אותם. אסימון הגישה לא יישמר. לחיצה על ״ניתוק מקומי״ מוחקת גם את ההגדרות השמורות. להקלטות שכבר סונכרנו למחשב אפשר לבחור ״תיקייה שלמה״ ללא הגדרת חיבור.</p>
+<p><label style="display:block"><input type="checkbox" id="keepConfig" style="width:auto"> לזכור את פרטי היישום במחשב פרטי זה</label>ברירת המחדל היא שמירה בלשונית בלבד. אם תסמנו את התיבה ותלחצו ״הכנת חיבור״, מזהה הלקוח, מספר הפרויקט ומפתח הדפדפן המוגבל יישמרו ללא הצפנה באחסון האתר בדפדפן. קוד אחר באותו מקור יכול לקרוא אותם. אסימון הגישה לא יישמר. לחיצה על ״ניתוק מקומי״ מוחקת גם את ההגדרות השמורות. להקלטות שכבר סונכרנו למחשב אפשר לבחור ״תיקייה״ ללא הגדרת חיבור.</p>
 </details>
 <div class="flex"><button id="gPrepare">הכנת חיבור</button><button class="primary" id="gPick" disabled>התחברות ובחירת קבצים</button><button id="gExit">ניתוק מקומי</button></div><p id="gMsg" role="status"></p></dialog>
 <dialog id="listen"><h2 id="listenTitle">בדיקת קטע</h2><audio id="clip" controls></audio><div id="listenText"></div></dialog>
-<input type="file" id="many" hidden multiple accept="audio/*,.ogg,.opus,.mp3,.wav,.flac,.m4a,.mp4,.webm,.aac"><input type="file" id="dirfiles" hidden multiple webkitdirectory><input type="file" id="lexfile" hidden accept=".json">
+<input hidden type="file" id="relink"><input type="file" id="many" hidden multiple accept="audio/*,.ogg,.opus,.mp3,.wav,.flac,.m4a,.mp4,.webm,.aac"><input type="file" id="dirfiles" hidden multiple webkitdirectory><input type="file" id="lexfile" hidden accept=".json">
 <input hidden id="file" type="file" accept="audio/*,.ogg,.opus,.mp3,.wav,.flac,.m4a,.mp4,.webm,.aac"><input hidden id="textfile" type="file" accept=".txt,.json">
 <dialog id="open"><h2>פתיחת עבודה</h2><p>אפשר לפתוח פרויקט JSON או תמליל TXT עם חותמות זמן. קטע חדש מתחיל בשורה עם <bdi>[00:00:00]</bdi>.</p><button id="load" class="primary">בחירת קובץ</button> <button id="demo">פתיחת הדוגמה</button><p>פתיחת עבודה אחרת מחליפה את העבודה הפעילה. לפני כן כדאי לייצא גיבוי.</p></dialog>
 <dialog id="downloadMenu"><h2>ייצוא למחשב</h2><p>קובץ הפרויקט כולל את הנוסחים, המילון האישי וסימוני האישור. ההקלטה וקובץ המקורות אינם נכללים בו.</p><button class="primary" id="project">גיבוי פרויקט JSON</button> <button id="txt">תמליל TXT</button> <button id="srt">כתוביות SRT</button></dialog>
-<dialog id="dictionary"><h2>מילון ההגייה</h2><p>הוסיפו זוג ביטויים. התוכנה תציע תיקונים גם לכתיב דומה, ותמתין לבחירה שלכם.</p><form id="pair" class="flex"><input id="from" required maxlength="80" placeholder="כפי שתומלל"><input id="to" required maxlength="80" placeholder="הנוסח הרצוי"><button class="primary">הוספה</button></form><div id="pairs"></div></dialog>
+<dialog id="dictionary"><h2>מילון</h2><div class="tabs flex"><button id="sharedTab" aria-pressed="true">למידה מהקלטות</button><button id="personalTab" aria-pressed="false">מילון אישי</button></div>
+<p id="dictionaryMsg" role="status"></p><div id="shared">
+ <div class="flex"><select id="lexView"><option value="new">הצעות חדשות</option><option value="learned">נלמד מהאוסף</option><option value="cross">מספר דוברים</option><option value="words">מילים חוזרות</option><option value="accepted">אושרו</option><option value="rejected">נדחו</option></select><input type="search" placeholder="חיפוש ביטוי" id="lexSearch" aria-label="חיפוש ביטוי"></div>
+ <details><summary>איך נלמדות מילים?</summary><p>בראש הרשימה מופיעות הצעות שחזרו אצל כמה דוברים. בתצוגת ״מילים חוזרות״ מוצעות מילים ארוכות שנמצאו בשני נוסחים בשתי הקלטות לפחות. אפשר לאשר כתיב מועדף להצעות לפי דמיון פונטי. גם שני מנועים עלולים לטעות יחד. רק אישור מפורש מוסיף ערך למילון המשותף לכל העבודות בדפדפן זה. האישור לא משנה תמלילים קיימים ולא מאמן מחדש את המודל.</p></details>
+ <div class="runbar"><div class="flex"><strong id="learnCount" class="grow"></strong><label><input type="checkbox" id="autoLearn" checked> הצגה בעורך</label></div>
+<details><summary>הצעות מהאוסף</summary><p>בתצוגת ״נלמד מהאוסף״ תראו מחלוקות בין נוסחים שיש להן כתיב נתמך בשני מקורות נוספים לפחות. לחצו על ״הקשר ושמע״ לבדיקת הדוגמאות. בעורך הן מסומנות ״מהאוסף״. הצעות אלה יכולות להשתנות כשמוסיפים או מסירים הקלטות. הן לא משנות טקסט בעצמן.</p></details></div>
+<div id="lexList"></div><div class="flex" id="lMore"></div>
+ <details><summary>נתונים ופרטיות</summary><p>קובצי שמע גדולים שנבחרו מדרייב נקראים בחלקים ישירות לדפדפן בעת העיבוד או הניגון. כשתפתחו את האתר מחדש תצטרכו לבחור מחדש קבצים מקומיים או להתחבר ל־Google. נתוני הלימוד, שמות הקבצים, הדוברים ותוצאות הזיהוי נשמרים באחסון האתר בדפדפן. אל תשתמשו בפרופיל משותף למידע רגיש. שמרו גיבוי של המילון לפני ניקוי נתונים.</p><button id="cleanLab">מחיקת נתוני האוסף והמילון המשותף</button></details>
+ <div class="flex backups"><button id="saveLex">ייצוא מילון</button><button id="loadLex">ייבוא מילון</button></div></div><div id="personal" hidden><p>הוסיפו זוג ביטויים. התוכנה תציע תיקונים גם לכתיב דומה, ותמתין לבחירה שלכם.</p><form id="pair" class="flex"><input id="from" required maxlength="80" placeholder="כפי שתומלל"><input id="to" required maxlength="80" placeholder="הנוסח הרצוי"><button class="primary">הוספה</button></form><div id="pairs"></div></div></dialog>
 <dialog id="recognize"><h2>תמלול על המחשב</h2><p>בחרו הקלטה ואז הפעילו את המנוע. לשימוש ראשון נדרשת הורדה של ספריות ומודל מ־jsDelivr ומ־Hugging Face. השמע מעובד בדפדפן. אין צורך במפתח או בתשלום לשירות תמלול.</p><button id="pick">בחירת הקלטה</button><p id="chosen"></p>
 <label>מנוע <select id="model"><option value="zip">Zipformer · עברית מהירה</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="yit">יידיש · YiddishTools Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option></select></label>
 <label>שפה <select id="language"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
 <p id="singleNote"></p><p>גם הקלטות באורך שעות נקראות בחלקים בפורמטים נתמכים. מומלץ להתחיל בבדיקה של 28 שניות. תמלול מלא מחליף את העבודה הנוכחית לאחר קבלת התוצאה הראשונה. אפשר לעצור בין קטעים ולהמשיך עם אותו קובץ. השאירו את הלשונית פתוחה בזמן הריצה.</p><div class="flex"><button id="trial">בדיקת פתיחה</button><button class="primary" id="start">התחלה מההתחלה</button><button id="resume">המשך תמלול</button><button id="recheck">השוואת הקטע הנבחר</button></div></dialog>
-<dialog id="help"><h2>איך מתחילים?</h2><ol><li>ללימוד מאוסף בחרו ״האזנה לאוסף״. סמנו דובר לכל קבוצת קבצים, הוסיפו את ההקלטות ובחרו ״התחלת האזנה״. אפשר לבחור בתמליל קיים ולחסוך את עיבוד השמע. במילון המתפתח בדקו את הנוסח וכיוון התיקון לפני אישור. ייצאו את המילון בנפרד.</li><li>להקלטה חדשה בוחרים ״תמלול חדש״. למי שכבר יש תמליל, אפשר לפתוח אותו ולחבר את השמע בנפרד.</li><li>בוחרים קטע ומאזינים. אפשר להאט את הניגון או להפעיל לולאה. במצב השוואה, לחיצה על נוסח מעתיקה אותו לעורך.</li><li>תיקוני המילון מבוססים על דמיון בכתיב ובהגייה. לחצו על הצעה כדי להחיל אותה פעם אחת. לחיפוש מקור אפשר לצרף TXT עם שורה לכל מקור.</li><li>אשרו רק קטע שנבדק. גיבוי JSON שומר את התקדמות העבודה ומאפשר לפתוח אותה שוב גם במחשב אחר.</li></ol><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><p>מודל Zipformer2 לעברית מאת <a href="https://huggingface.co/thewh1teagle/zipformer2-66m-streaming-he" rel="noreferrer">Yakov Kolani</a> ברישיון <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. גרסת int8 ממאגר ivrit.ai עם קוד הרצה לדפדפן.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
-<script src="audio.js?v=6"></script><script src="engine.js?v=2"></script><script src="lexicon.js?v=4"></script><script src="app.js?v=6"></script><script src="collection.js?v=6"></script><script src="drive.js?v=6"></script></body></html>
+<dialog id="help"><h2>איך מתחילים?</h2><ol><li>גררו הקלטות, בחרו קבצים מהמחשב או פתחו את Google Drive. כדי להוסיף דובר לכל הקבצים החדשים פתחו ״מתקדם״ לפני הבחירה.</li><li>בחרו שפה ומסלול. בהשוואה מתקבלים שני נוסחים לכל קטע. לעבודה מהירה בעברית בחרו במסלול החסכוני.</li><li>ברירת המחדל היא דגימה של 84 שניות. אפשר לבחור ״הקלטה מלאה״ ולהתחיל לתמלל, או לבחור ״המשך עד הסוף״ לאחר דגימה.</li><li>השאירו את הלשונית פתוחה בזמן התמלול. אחרי רענון יש לחבר שוב קבצים מהמחשב או להיכנס שוב לדרייב. התקדמות נשמרת אחרי כל קטע.</li><li>לחצו ״לעורך״ כדי להאזין, להשוות ולתקן. לחיצה על נוסח מעתיקה אותו לעריכה. לגיבוי לחצו על ״ייצוא״ בעורך. לגיבוי המילון פתחו את ״מילון״.</li></ol><button id="single" data-show="recognize">כלים לתמלול קובץ בודד</button><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><p>מודל Zipformer2 לעברית מאת <a href="https://huggingface.co/thewh1teagle/zipformer2-66m-streaming-he" rel="noreferrer">Yakov Kolani</a> ברישיון <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. גרסת int8 ממאגר ivrit.ai עם קוד הרצה לדפדפן.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
+<script src="audio.js?v=7"></script><script src="engine.js?v=2"></script><script src="lexicon.js?v=4"></script><script src="app.js?v=7"></script><script src="collection.js?v=7"></script><script src="drive.js?v=7"></script></body></html>
