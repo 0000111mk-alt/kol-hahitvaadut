@@ -68,6 +68,6 @@ function sources(s,lines){
  if(!keys.size)return []
  return lines.map(([raw,v])=>[raw,[...keys].filter(k=>v.includes(' '+k+' ')).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,3)
 }
-return {stamp,norm,suggest,parse,align,seeds,sources}
+return {key,dist,stamp,norm,suggest,parse,align,seeds,sources}
 })()
 if(typeof module!=='undefined')module.exports=Engine

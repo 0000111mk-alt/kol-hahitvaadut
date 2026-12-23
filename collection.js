@@ -1,0 +1,268 @@
+'use strict'
+const LibraryLab=(()=>{
+ const files=new Map(),records=new Map(),decisions=new Map()
+ let workers=[],cancelled=false,qPage=0,lPage=0,listenURL='',seq=0
+ let storageError=false
+ const status=s=>$('batchStatus').textContent=s+(storageError?' · השמירה נכשלה. ייצאו גיבוי ופנו מקום.':'')
+ const DB=new Promise((resolve,reject)=>{
+  const req=indexedDB.open('kol-collection-v1',1)
+  req.onupgradeneeded=()=>{for(const k of ['clips','lexicon'])req.result.createObjectStore(k)}
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)
+ })
+ async function db(name,action,...args){
+  const conn=await DB
+  return new Promise((resolve,reject)=>{
+   const tx=conn.transaction(name,action==='getAll'?'readonly':'readwrite')
+   const req=tx.objectStore(name)[action](...args)
+   tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error)
+  })
+ }
+ function warning(){storageError=true;status('שגיאת אחסון בדפדפן')}
+ function persist(r){return db('clips','put',r,r.id).catch(warning)}
+ const sync=()=>{sharedTerms=[...decisions.values()].filter(r=>r.accept).map(r=>[r.from,r.to]);proposals()}
+ function init(){
+  return Promise.all([db('clips','getAll'),db('lexicon','getAll')]).then(([cs,ds])=>{
+   for(let r of cs){if(r.state==='running')r.state='paused';records.set(r.id,r)}
+   for(let d of ds)decisions.set(d.id,d)
+   sync()
+  }).catch(warning)
+ }
+ const ready=init()
+ function navigate(toLab){
+  document.querySelector('main').hidden=toLab;$('lab').hidden=!toLab
+  for(const el of document.querySelectorAll('header button[data-show]'))el.hidden=toLab
+  $('workshop').textContent=toLab?'לעורך':'האזנה לאוסף'
+  if(toLab){audio.pause();ready.then(refresh)}else render()
+  window.scrollTo(0,0)
+ }
+ $('workshop').onclick=()=>navigate($('lab').hidden)
+ $('goEditor').onclick=()=>navigate(false)
+ const busy=()=>{if(!batchActive)return false;status('יש לעצור את ההאזנה לפני שינוי האוסף.');return true}
+ const page=(host,arr,no,go)=>{
+  const size=14,max=Math.max(0,Math.ceil(arr.length/size)-1),p=Math.min(no,max)
+  host.replaceChildren()
+  if(max){
+   const back=button('הקודם',()=>go(p-1)),next=button('הבא',()=>go(p+1))
+   back.disabled=!p;next.disabled=p===max
+   host.append(back,node('span',(p+1)+' / '+(max+1)),next)
+  }
+  return arr.slice(p*size,p*size+size)
+ }
+ const state={new:'ממתין',paused:'נעצר',running:'בעיבוד',done:'הושלם',error:'שגיאה'}
+ function queue(){
+  const all=[...records.values()],el=$('queue');el.replaceChildren()
+  if(!all.length)el.append(node('p','האוסף ריק. בחרו הקלטות או הוסיפו את התמליל שכבר פתוח בעורך.'))
+  for(const r of page($('qMore'),all,qPage,v=>{qPage=v;queue()})){
+   const row=node('div','','flex song'),label=node('div',r.name,'grow')
+   const note=r.kind==='local'&&!files.has(r.id)&&r.state!=='done'?' · בחרו מחדש את הקובץ להמשך':''
+   label.append(node('small',[state[r.state],r.rows.length===1?'קטע אחד':r.rows.length+' קטעים',r.hits.length+' הצעות',r.error].filter(Boolean).join(' · ')+note))
+   const speaker=node('input');speaker.value=r.speaker;speaker.placeholder='דובר לא ידוע';speaker.maxLength=70;speaker.disabled=batchActive;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
+   speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);lex()}
+   row.append(label,speaker)
+   if(r.rows.length&&!batchActive)row.append(button('לעורך',()=>openRecord(r)))
+   if(r.kind!=='editor'&&r.rows.length&&!batchActive)row.append(button('איפוס',async()=>{
+    if(!confirm('לאפס את הפענוחים וההצעות של הקובץ כדי לעבד אותו מחדש?'))return
+    Object.assign(r,{rows:[],hits:[],terms:[],state:'new',settings:null,error:''});await persist(r);refresh()
+   }))
+   if(!batchActive)row.append(button('הסרה',async()=>{
+    if(!confirm('להסיר את הרשומה והפענוחים מהאוסף המקומי? קובץ המקור יישאר במקומו.'))return
+    records.delete(r.id);files.delete(r.id);await db('clips','delete',r.id).catch(warning);refresh()
+   }))
+   el.append(row)
+  }
+  $('batchStart').disabled=batchActive;$('batchStop').disabled=!batchActive
+  for(const x of document.querySelectorAll('#lab .settings select,#addDrive,#addDir,#addMany,#fromEditor,#group,#cleanLab'))x.disabled=batchActive
+ }
+ function refresh(){
+  queue();lex()
+  if(!batchActive)status(records.size+' באוסף · '+[...records.values()].filter(x=>x.state==='done').length+' הושלמו')
+ }
+ function decision(id,from,to,accept){
+  if(!norm(from)||!norm(to)||from.length>100||to.length>100||from.trim().split(/\s+/).length>5)return alert('בדקו את שני הביטויים. עד חמש מילים במקור.')
+  const d={id,from:from.trim(),to:to.trim(),accept}
+  decisions.set(id,d);db('lexicon','put',d,id).catch(warning);sync();lex()
+ }
+ function lex(){
+  const mode=$('lexView').value,s=norm($('lexSearch').value),host=$('lexList')
+  const approved=mode==='accepted'||mode==='rejected'
+  let list=approved?[...decisions.values()].filter(d=>d.accept===(mode==='accepted')):Lexicon.rank(records.values(),mode==="words").filter(x=>!decisions.has(x.id)&&(mode!=='cross'||x.speakers.size>1))
+  if(s)list=list.filter(x=>norm(x.from+' '+x.to).includes(s))
+  host.replaceChildren(node('p',list.length+' ביטויים בתצוגה · '+sharedTerms.length+' במילון המאושר'))
+  for(const a of page($('lMore'),list,lPage,v=>{lPage=v;lex()})){
+   const row=node('div','','flex entry')
+   const label=node('div',a.from===a.to?a.to+' · כתיב מועדף':a.from+' ← '+a.to,'grow')
+   row.append(label)
+   if(approved){
+    row.append(button('ביטול החלטה',()=>{decisions.delete(a.id);db('lexicon','delete',a.id).catch(warning);sync();lex()}))
+   }else{
+    label.append(node('small',a.n+' מופעים · '+a.files.size+' קבצים · '+a.speakers.size+' דוברים מסומנים · '+a.kind))
+    const swap=button('⇄',()=>{[a.from,a.to]=[a.to,a.from];label.firstChild.nodeValue=a.from+' ← '+a.to})
+    swap.title='היפוך הכיוון'
+    row.append(button('הקשר ושמע',()=>inspect(a.examples)))
+    if(mode!=='words')row.append(swap)
+    row.append(button('עריכה',()=>{const val=prompt('נוסח רצוי למילון',a.to);if(val?.trim()){a.to=val.trim();label.firstChild.nodeValue=a.from+' ← '+a.to}}),button('אישור',()=>decision(a.id,a.from,a.to,true),'primary'),button('דחייה',()=>decision(a.id,a.from,a.to,false)))
+   }
+   host.append(row)
+  }
+ }
+ $('lexSearch').oninput=$('lexView').onchange=()=>{lPage=0;lex()}
+ const fileFor=async(r,signal)=>{
+  if(files.has(r.id))return files.get(r.id)
+  if(r.kind==='drive')return DriveInput.get(r,signal)
+  throw Error('בחרו מחדש את הקובץ המקומי.')
+ }
+ async function openRecord(r){
+  if(busy()||!protect())return
+  replace({collectionId:r.id,name:r.name,dict:doc.dict,alt:r.settings?.second||'נוסח נוסף',rows:r.rows.map(x=>({...x}))})
+  navigate(false);say('נפתח עותק מהאוסף. אפשר לערוך אותו ולצרף שוב ללימוד.')
+  if(r.kind==='editor')return
+  const target=doc
+  try{const f=await fileFor(r);if(doc===target&&!recording)attachRecording(f)}catch(e){if(doc===target)say(e.message)}
+ }
+ function stopClip(){
+  ++seq;$('clip').pause();$('clip').removeAttribute('src');if(listenURL)URL.revokeObjectURL(listenURL);listenURL=''
+ }
+ $('listen').addEventListener('close',stopClip)
+ function inspect(examples){
+  const host=$('listenText');host.replaceChildren();$('listen').showModal()
+  for(const x of examples.slice(0,20)){
+   const r=records.get(x.id),line=r.rows.find(y=>y.t===x.t)
+   if(!line)continue
+   const title=node('p',r.name+' · '+(r.speaker||'ללא שם דובר')+' · '+stamp(x.t))
+   host.append(title,node('p',line.a),node('p',line.ok&&line.text?line.text:line.b||line.second||''))
+   if(r.kind!=='editor')host.append(button('ניגון הקטע',async()=>{
+    stopClip();const token=seq
+    try{
+     const file=await fileFor(r);if(token!==seq)return
+     const a=$('clip');a.src=listenURL=URL.createObjectURL(file);a.currentTime=x.t
+     a.ontimeupdate=()=>{if(a.currentTime>=x.t+28)a.pause()};await a.play()
+    }catch(e){alert(e.message)}
+   }))
+  }
+ }
+ const item=(id,name,kind)=>({id,name,kind,speaker:$('group').value.trim(),rows:[],hits:[],terms:[],state:'new'})
+ function insert(r){
+  if(records.has(r.id))return false
+  records.set(r.id,r);persist(r);return true
+ }
+ async function local(selected){
+  if(busy())return
+  await ready;let count=0
+  for(const f of selected){
+   if(!/^audio\//.test(f.type)&&!/[.](ogg|opus|mp3|m4a|wav|flac|webm)$/i.test(f.name))continue
+   const id='local:'+identify(f)+'|'+f.webkitRelativePath
+   files.set(id,f);if(insert(item(id,f.name,'local')))count++
+  }
+  refresh();status('נוספו '+count+' הקלטות. קבצים זהים ברשימה חוברו מחדש.')
+ }
+ function drive(items){
+  if(busy())return
+  let count=0
+  for(const x of items)if(insert({...item('drive:'+x.id,x.name,'drive'),driveId:x.id,resource:x.resource||''}))count++
+  refresh();status('נוספו '+count+' הקלטות מדרייב. קבצים יירדו רק בעת שימוש.')
+ }
+ for(const [a,b] of [['addMany','many'],['addDir','dirfiles']]){
+  $(a).onclick=()=>{if(!busy()){$(b).value='';$(b).click()}}
+  $(b).onchange=e=>local([...e.target.files])
+ }
+ $('fromEditor').onclick=async()=>{
+  if(busy()||job)return
+  if(doc.demo)return status('פתחו תמליל אמיתי בעורך. הדוגמה אינה משתתפת בלימוד.')
+  if(!doc.rows.some(r=>r.ok||r.b||r.second)&&!confirm('קיים נוסח יחיד. יופקו רק התאמות למילון הבסיס. להמשיך?'))return
+  status('מנתח את התמליל…');await ready
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(doc.rows.map(r=>[r.t,r.a]))))
+  const source=records.get(doc.collectionId)
+  const id=source&&source.rows.length===doc.rows.length&&source.rows.every((x,i)=>x.t===doc.rows[i].t&&x.a===doc.rows[i].a)?source.id:'editor:'+Array.from(new Uint8Array(bytes)).join('.')
+  if(records.has(id)&&!confirm('התמליל כבר באוסף. לעדכן אותו עם העריכות האחרונות?'))return
+  const r=records.get(id)||item(id,String(doc.name),'editor')
+  r.rows=doc.rows.map(x=>({...x}));r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);if(r.kind==='editor')r.state='done'
+  records.set(id,r);await persist(r);refresh()
+ }
+ function halt(){
+  if(!batchActive)return
+  cancelled=true
+  for(const w of workers){w.abort.abort();w.reject?.(Error('העיבוד נעצר'));w.worker?.terminate()}
+  status('עוצר לאחר שמירת הקטעים שהושלמו…')
+ }
+ $('batchStop').onclick=halt
+ const worker=()=>({worker:new Worker('recognition.js'),abort:new AbortController(),batch:true})
+ async function lane(todo,total){
+  // One worker per model in a lane, reused across recordings.
+  const pool=new Map()
+  const get=m=>{if(!pool.has(m)){const w=worker();pool.set(m,w);workers.push(w)}return pool.get(m)}
+  while(todo.length&&!cancelled){
+   const r=todo.shift(),cfg=r.settings
+   r.state='running';r.error='';queue()
+   try{
+    for(const [m,w] of pool)if(m!==cfg.model&&m!==cfg.second){w.worker.terminate();pool.delete(m)}
+    const main=get(cfg.model)
+    const f=await fileFor(r,main.abort.signal)
+    if(cancelled)break
+    if(f.size>160e6&&!/\.(ogg|opus)$/i.test(f.name))throw Error('קובץ גדול דורש Ogg Opus.')
+    const next=r.rows.length*28
+    for await(const pcm of windows(f,next,cfg.span||Infinity,()=>!cancelled,true)){
+     if(cancelled)break
+     const t=r.rows.length*28
+     status('קבצים שנלקחו לעיבוד '+(total-todo.length)+' מתוך '+total+' · '+r.name+' · '+stamp(t))
+     const copy=cfg.second?pcm.slice():null
+     const a=await infer(main,pcm,cfg.model,cfg.lang)
+     if(cancelled)break
+     const b=copy?await infer(get(cfg.second),copy,cfg.second,cfg.lang):undefined
+     if(cancelled)break
+     r.rows.push({t,a:a||'[לא פוענח]',b});await persist(r);queue()
+    }
+    if(!cancelled&&!r.rows.length)throw Error('לא נמצא שמע נתמך.')
+    r.state=cancelled?'paused':'done'
+   }catch(e){
+    r.state=cancelled?'paused':'error'
+    if(!cancelled)r.error=String(e.message||'תקלה בזיהוי').slice(0,180)
+    for(const w of pool.values())w.worker.terminate()
+    pool.clear()
+   }finally{
+    if(r.state==='running')r.state='paused'
+    r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);await persist(r);queue();lex()
+   }
+  }
+ }
+ $('batchStart').onclick=async()=>{
+  await ready
+  if(batchActive||job)return status('כבר מתבצע תמלול. עצרו אותו לפני הפעלת האוסף.')
+  const cfg={model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
+  if(cfg.second===cfg.model)return status('בחרו שני מודלים שונים, או מנוע יחיד.')
+  if(cfg.lang==='yi'&&[cfg.second,cfg.model].includes('ivrit'))return status('ליידיש השתמשו ב־Tiny או Base.')
+  const todo=[...records.values()].filter(r=>r.state!=='done'&&r.kind!=='editor')
+  if(!todo.length)return status('לא נותרו קבצים בתור. הוסיפו הקלטות או אפסו רשומה לעיבוד חוזר.')
+  for(const r of todo)if(!r.rows.length||!r.settings)r.settings={...cfg}
+  const n=todo.length,heavy=todo.some(r=>[r.settings.model,r.settings.second].includes('ivrit'))
+  const limit=Math.min(n,heavy?1:+$('slots').value)
+  batchActive=true;cancelled=false;workers=[];queue()
+  let unexpected=false
+  try{unexpected=(await Promise.allSettled(Array.from({length:limit},()=>lane(todo,n)))).some(r=>r.status==='rejected')}
+  finally{
+   for(const w of workers)w.worker.terminate()
+   workers=[];batchActive=false;refresh()
+   const failed=[...records.values()].filter(r=>r.state==='error').length
+   status((unexpected?'חלק מהעיבוד נכשל. בדקו את הרשומות ונסו שנית.':cancelled?'ההאזנה נעצרה. לחצו על התחלה להמשך.':'ההאזנה הסתיימה.')+(failed?' קבצים שלא הושלמו · '+failed:''))
+  }
+ }
+ $('saveLex').onclick=()=>download('json',JSON.stringify({format:'kol-dictionary-1',terms:sharedTerms}),'kol-dictionary')
+ $('loadLex').onclick=()=>{$('lexfile').value='';$('lexfile').click()}
+ $('lexfile').onchange=async e=>{
+  try{
+   const d=JSON.parse(await e.target.files[0].text())
+   if(d.format!=='kol-dictionary-1'||!Array.isArray(d.terms)||d.terms.length>2000||d.terms.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(s=>typeof s!=='string'||!s.trim()||s.length>100)))throw Error()
+   for(const [from,to] of d.terms){
+    const id=norm(from)+'|'+norm(to)
+    if(decisions.has(id))continue
+    const rule={id,from,to,accept:true};decisions.set(id,rule);await db('lexicon','put',rule,id)
+   }
+   sync();lex();status('המילון נטען.')
+  }catch{status('ייבוא המילון נכשל. בדקו שהקובץ הוא גיבוי מילון תקין.')}
+ }
+ $('cleanLab').onclick=async()=>{
+  if(busy()||!confirm('למחוק את כל הפענוחים וההחלטות במילון המשותף בדפדפן? קובצי המקור והעורך לא יימחקו.'))return
+  await Promise.all(['clips','lexicon'].map(n=>db(n,'clear')))
+  files.clear();records.clear();decisions.clear();sync();refresh()
+ }
+ return {drive,halt}
+})()

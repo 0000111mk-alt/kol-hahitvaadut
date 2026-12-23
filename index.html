@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="he" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>קול ההתוועדות · תמלול והגהה</title>
-<link rel="stylesheet" href="style.css"></head>
+<meta name="referrer" content="strict-origin-when-cross-origin"><title>קול ההתוועדות · תמלול והגהה</title>
+<link rel="stylesheet" href="style.css?v=2"></head>
 <body>
-<header><div class="wrap flex"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><b class="brand">קול ההתוועדות</b><span class="tag">גרסת ניסיון</span><span class="grow"></span><button data-show="dictionary">מילון</button><button data-show="help">הדרכה</button><button class="primary" data-show="downloadMenu">ייצוא ↓</button></div></header>
+<header><div class="wrap flex"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><b class="brand">קול ההתוועדות</b><span class="tag">גרסת ניסיון</span><span class="grow"></span><button id="workshop">האזנה לאוסף</button><button data-show="dictionary">מילון</button><button data-show="help">הדרכה</button><button class="primary" data-show="downloadMenu">ייצוא ↓</button></div></header>
 <main class="wrap">
 <div class="flex heading"><div class="grow"><small id="status">עבודה מקומית בדפדפן</small><h1 id="title"></h1></div>
 <button data-show="open">פתיחת תמליל</button><button id="connect">בחירת הקלטה</button><button class="primary" data-show="recognize">תמלול חדש ＋</button></div>
@@ -27,6 +27,41 @@
 <div class="block"><div class="flex"><h2 class="grow">מקורות מקומיים</h2><button id="source">בחירת קובץ מקורות</button></div><div id="hits"></div></div>
 </section></div>
 <footer>העבודה נשארת בדפדפן הזה. לגיבוי מלא של הטקסט והעריכות מומלץ לייצא קובץ פרויקט. השמע נשמר אצלכם בנפרד.</footer></main>
+<section id="lab" hidden class="wrap">
+ <div class="flex heading"><div class="grow"><small>ספריית שמע מקומית</small><h1>האזנה ולימוד מילון</h1></div><button id="goEditor">חזרה לעורך ←</button></div>
+ <section class="desk collection">
+ <div class="flex"><h2 class="grow">הוספת הקלטות</h2><button id="addDrive" class="primary">Google Drive</button><button id="addMany">קבצים מהמחשב</button><button id="addDir">תיקייה שלמה</button><button id="fromEditor">לימוד מהתמליל בעורך</button></div>
+ <p>אפשר לצרף הקלטות מכמה דוברים. שם הדובר משמש לספירה בלבד. אין זיהוי קולי של אנשים. הרשימה נשמרת בדפדפן, והשמע נשאר בקובצי המקור.</p>
+ <div class="flex settings">
+ <label>שם הדובר לקבצים חדשים<input id="group" placeholder="אפשר להשאיר ריק" maxlength="70"></label>
+ <label>היקף לכל הקלטה<select id="span"><option value="84">84 שניות ראשונות</option><option value="28">28 שניות ראשונות</option><option value="280">4:40 דקות ראשונות</option><option value="0">הקלטה מלאה</option></select></label>
+ <label>מנוע ראשי<select id="primaryModel"><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option><option value="ivrit">ivrit.ai · עברית</option></select></label>
+ <label>השוואה<select id="otherModel"><option value="tiny">Whisper Tiny</option><option value="base">Whisper Base</option><option value="ivrit">ivrit.ai · עברית</option><option value="">מנוע יחיד</option></select></label>
+ <label>שפת דיבור<select id="spoken"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
+ <label>במקביל<select id="slots"><option value="2">2 קבצים</option><option value="1">קובץ אחד</option><option value="3">3 קבצים</option></select></label>
+ </div>
+ <p>שני מנועים משווים את אותו שמע כדי למצוא צורות כתיב שונות. במנוע יחיד תתקבלנה הצעות ממילון הבסיס בלבד. המודלים יורדים למחשב בהפעלה הראשונה. מודל ivrit.ai דורש כ־1.1 ג״ב ומגביל את העיבוד לקובץ אחד בכל פעם.</p>
+ <div class="flex runbar"><button class="primary" id="batchStart">התחלת האזנה</button><button id="batchStop" disabled>עצירה</button><span class="grow" id="batchStatus" role="status"></span><button id="saveLex">ייצוא מילון</button><button id="loadLex">ייבוא מילון</button></div>
+ <div id="queue"></div><div id="qMore" class="flex"></div>
+ </section>
+ <section class="desk collection">
+ <div class="flex"><h2 class="grow">מילון מתפתח</h2><select id="lexView"><option value="new">הצעות חדשות</option><option value="cross">מספר דוברים</option><option value="words">מילים חוזרות</option><option value="accepted">אושרו</option><option value="rejected">נדחו</option></select><input type="search" placeholder="חיפוש ביטוי" id="lexSearch" aria-label="חיפוש ביטוי"></div>
+ <p>בראש הרשימה מופיעות הצעות שחזרו אצל כמה דוברים. בתצוגת ״מילים חוזרות״ מוצעות מילים ארוכות שנמצאו בשני נוסחים בשתי הקלטות לפחות. אפשר לאשר כתיב מועדף להצעות לפי דמיון פונטי. גם שני מנועים עלולים לטעות יחד. רק אישור מפורש מוסיף ערך למילון המשותף לכל העבודות בדפדפן זה. האישור לא משנה תמלילים קיימים ולא מאמן מחדש את המודל.</p>
+ <div id="lexList"></div><div class="flex" id="lMore"></div>
+ <details><summary>נתונים ופרטיות</summary><p>קובצי שמע שנבחרו מדרייב יורדים ישירות לדפדפן בעת העיבוד או הניגון. כשתפתחו את האתר מחדש תצטרכו לבחור מחדש קבצים מקומיים או להתחבר ל־Google. נתוני הלימוד, שמות הקבצים, הדוברים ותוצאות הזיהוי נשמרים באחסון האתר בדפדפן. אל תשתמשו בפרופיל משותף למידע רגיש. שמרו גיבוי של המילון לפני ניקוי נתונים.</p><button id="cleanLab">מחיקת נתוני האוסף והמילון המשותף</button></details>
+ </section>
+</section>
+<dialog id="driveDialog"><h2>בחירה מ־Google Drive</h2>
+<p>בחרו רק קובצי שמע שתרצו לעבד. באתר נעשה שימוש בקריאה בלבד. חלון ההסכמה של Google כולל גם אפשרות לערוך את הקבצים שנבחרו, כחלק מהרשאת drive.file. התוכנה אינה משנה דבר בדרייב.</p>
+<details id="gSettings"><summary>הגדרת החיבור במחשב הזה</summary><p>נדרשים פרטי יישום אינטרנט באותו פרויקט Google Cloud עם Drive API ו־Picker API. אין להזין סוד לקוח. מפתח הדפדפן צריך להיות מוגבל ל־Picker ולכתובת האתר.</p>
+<label>מזהה לקוח אינטרנטי<input id="cid" dir="ltr" autocomplete="off" placeholder="OAuth client ID"></label>
+<label>מספר פרויקט<input id="pid" inputmode="numeric" dir="ltr" autocomplete="off"></label>
+<label>מפתח דפדפן מוגבל<input id="pickerKey" type="password" autocomplete="off" dir="ltr"></label>
+<p>פרטי החיבור נשארים בזיכרון הלשונית בלבד. רענון מחייב הזנה מחדש. להקלטות שכבר סונכרנו למחשב אפשר לבחור ״תיקייה שלמה״ ללא הגדרת חיבור.</p>
+</details>
+<div class="flex"><button id="gPrepare">הכנת חיבור</button><button class="primary" id="gPick" disabled>התחברות ובחירת קבצים</button><button id="gExit">ניתוק מקומי</button></div><p id="gMsg" role="status"></p></dialog>
+<dialog id="listen"><h2 id="listenTitle">בדיקת קטע</h2><audio id="clip" controls></audio><div id="listenText"></div></dialog>
+<input type="file" id="many" hidden multiple accept="audio/*,.ogg,.opus"><input type="file" id="dirfiles" hidden multiple webkitdirectory><input type="file" id="lexfile" hidden accept=".json">
 <input hidden id="file" type="file" accept="audio/*,.ogg,.opus"><input hidden id="textfile" type="file" accept=".txt,.json">
 <dialog id="open"><h2>פתיחת עבודה</h2><p>אפשר לפתוח פרויקט JSON או תמליל TXT עם חותמות זמן. קטע חדש מתחיל בשורה עם <bdi>[00:00:00]</bdi>.</p><button id="load" class="primary">בחירת קובץ</button> <button id="demo">פתיחת הדוגמה</button><p>פתיחת עבודה אחרת מחליפה את העבודה הפעילה. לפני כן כדאי לייצא גיבוי.</p></dialog>
 <dialog id="downloadMenu"><h2>ייצוא למחשב</h2><p>קובץ הפרויקט כולל את הנוסחים, המילון האישי וסימוני האישור. ההקלטה וקובץ המקורות אינם נכללים בו.</p><button class="primary" id="project">גיבוי פרויקט JSON</button> <button id="txt">תמליל TXT</button> <button id="srt">כתוביות SRT</button></dialog>
@@ -35,5 +70,5 @@
 <label>מנוע <select id="model"><option value="tiny">Whisper Tiny · מהיר</option><option value="base">Whisper Base · גדול יותר</option><option value="ivrit">ivrit.ai Turbo · עברית, הורדה גדולה</option></select></label>
 <label>שפה <select id="language"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
 <p>מודל ivrit.ai מיועד לעברית ומצריך הורדה של כ־1.1 ג״ב. מומלץ להתחיל בבדיקה של 28 שניות. תמלול מלא מחליף את העבודה הנוכחית לאחר קבלת התוצאה הראשונה. אפשר לעצור בין קטעים ולהמשיך עם אותו קובץ. השאירו את הלשונית פתוחה בזמן הריצה.</p><div class="flex"><button id="trial">בדיקת פתיחה</button><button class="primary" id="start">התחלה מההתחלה</button><button id="resume">המשך תמלול</button><button id="recheck">השוואת הקטע הנבחר</button></div></dialog>
-<dialog id="help"><h2>איך מתחילים?</h2><ol><li>להקלטה חדשה בוחרים ״תמלול חדש״. למי שכבר יש תמליל, אפשר לפתוח אותו ולחבר את השמע בנפרד.</li><li>בוחרים קטע ומאזינים. אפשר להאט את הניגון או להפעיל לולאה. במצב השוואה, לחיצה על נוסח מעתיקה אותו לעורך.</li><li>תיקוני המילון מבוססים על דמיון בכתיב ובהגייה. לחצו על הצעה כדי להחיל אותה פעם אחת. לחיפוש מקור אפשר לצרף TXT עם שורה לכל מקור.</li><li>אשרו רק קטע שנבדק. גיבוי JSON שומר את התקדמות העבודה ומאפשר לפתוח אותה שוב גם במחשב אחר.</li></ol><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
-<script src="engine.js"></script><script src="app.js"></script></body></html>
+<dialog id="help"><h2>איך מתחילים?</h2><ol><li>ללימוד מאוסף בחרו ״האזנה לאוסף״. סמנו דובר לכל קבוצת קבצים, הוסיפו את ההקלטות ובחרו ״התחלת האזנה״. אפשר לבחור בתמליל קיים ולחסוך את עיבוד השמע. במילון המתפתח בדקו את הנוסח וכיוון התיקון לפני אישור. ייצאו את המילון בנפרד.</li><li>להקלטה חדשה בוחרים ״תמלול חדש״. למי שכבר יש תמליל, אפשר לפתוח אותו ולחבר את השמע בנפרד.</li><li>בוחרים קטע ומאזינים. אפשר להאט את הניגון או להפעיל לולאה. במצב השוואה, לחיצה על נוסח מעתיקה אותו לעורך.</li><li>תיקוני המילון מבוססים על דמיון בכתיב ובהגייה. לחצו על הצעה כדי להחיל אותה פעם אחת. לחיפוש מקור אפשר לצרף TXT עם שורה לכל מקור.</li><li>אשרו רק קטע שנבדק. גיבוי JSON שומר את התקדמות העבודה ומאפשר לפתוח אותה שוב גם במחשב אחר.</li></ol><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
+<script src="engine.js?v=2"></script><script src="lexicon.js?v=2"></script><script src="app.js?v=2"></script><script src="collection.js?v=2"></script><script src="drive.js?v=2"></script></body></html>

@@ -1,5 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id),{parse,stamp,suggest,norm,align,seeds,sources}=Engine
+let sharedTerms=[],batchActive=false,opusLoad
+const allTerms=()=>[...doc.dict,...sharedTerms]
 const storeKey='kol-hahitvaadut:v1',audio=$('audio'),edit=$('edit')
 const demo=()=>({name:'דוגמה לתרגול הגהה',demo:true,dict:[],rows:[
  {t:0,a:'אחרי התפילה למדנו מאמרי חסידס לקראת ההתוועדות.',b:'אחרי התפילה למדנו מאמרי חסידות לקראת ההתוועדות.'},
@@ -35,7 +37,7 @@ function list(){
  for(const [i,r] of doc.rows.entries()){
   if(r.ok)ok++
   if(q&&!norm([body(r),r.a,r.b||'',r.second||''].join(' ')).includes(q))continue
-  if(f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!suggest(body(r),doc.dict).length)continue
+  if(f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!suggest(body(r),allTerms()).length)continue
   const btn=button('',()=>select(i,true),'item'+(index===i?' selected':''))
   visible.push(i);btn.id='row'+i
   btn.append(node('time',stamp(r.t)),node('strong',describe(r),r.ok?'done':''),node('p',body(r).slice(0,170)))
@@ -54,7 +56,7 @@ function variant(label,s,original){
 }
 function proposals(){
  const r=current(),host=$('ideas'),h=$('hits');host.replaceChildren();h.replaceChildren()
- hits=suggest(body(r),doc.dict)
+ hits=suggest(body(r),allTerms())
  for(const a of hits)host.append(button(a.from+' ← '+a.to,()=>{
   edit.setRangeText(a.to,a.start,a.start+a.from.length,'select');change();edit.focus()
  }))
@@ -160,12 +162,12 @@ $('pair').onsubmit=e=>{
  if(!a||!b||a===b||doc.dict.length>=500||a.split(/\s+/).length>5)return alert('נדרש זוג שונה של ביטויים. עד חמש מילים במקור ועד 500 רשומות.')
  doc.dict=doc.dict.filter(([k])=>k!==a);doc.dict.unshift([a,b]);e.target.reset();pairs();proposals();save()
 }
-function download(ext,data){
+function download(ext,data,base='kol'){
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([ext==='json'?'':'\ufeff',data],{type:'text/plain;charset=utf-8'}))
- a.download='kol-'+new Date().toISOString().slice(0,10)+'.'+ext;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
+ a.download=base+'-'+new Date().toISOString().slice(0,10)+'.'+ext;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
 }
 function end(i){return doc.rows[i+1]?.t===doc.rows[i].t?doc.rows[i].t+1:doc.rows[i+1]?.t??(Number.isFinite(audio.duration)&&audio.duration>doc.rows[i].t?audio.duration:doc.rows[i].t+28)}
-$('project').onclick=()=>download('json',JSON.stringify(doc))
+$('project').onclick=()=>download('json',JSON.stringify(doc,(k,v)=>k==='collectionId'?undefined:v))
 $('txt').onclick=()=>download('txt',doc.rows.map(r=>'['+stamp(r.t)+'] '+body(r)).join('\n\n'))
 $('srt').onclick=()=>download('srt',doc.rows.map((r,i)=>(i+1)+'\n'+stamp(r.t)+',000 --> '+stamp(end(i))+',000\n'+body(r).replace(/\n+/g,' ')).join('\n\n'))
 
@@ -206,7 +208,10 @@ $('hear').onclick=()=>{if(current().t>=audio.duration)return say('הקטע מח�
 function choose(){if(!job){$('file').value='';$('file').click()}else say('עצרו את התמלול לפני החלפת ההקלטה.')}
 $('pick').onclick=$('connect').onclick=choose
 $('file').onchange=e=>{
- let f=e.target.files[0];if(!f)return
+ attachRecording(e.target.files[0])
+}
+function attachRecording(f){
+ if(!f)return
  cached=null;limit=null;recording=f
  if(lastUrl)URL.revokeObjectURL(lastUrl)
  audio.src=lastUrl=URL.createObjectURL(f);audio.playbackRate=parseFloat($('speed').value)
@@ -215,20 +220,20 @@ $('file').onchange=e=>{
  say(doc.demo?'הטקסט המוצג הוא דוגמה. בחרו תמלול חדש לעיבוד ההקלטה.':'הקלטה מחוברת. לחצו על שמיעת הקטע.')
 }
 document.addEventListener('keydown',e=>{
- if(document.querySelector('dialog[open]'))return
+ if(!$('lab').hidden||document.querySelector('dialog[open]'))return
  if(e.altKey&&e.code==='Space'){e.preventDefault();$('play').click()}
  if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();$('approve').click()}
 })
 window.addEventListener('resize',draw)
 
-async function* samples(f,active){
+async function* samples(f,active,independent=false){
  const prefix=new TextDecoder().decode(await f.slice(0,128).arrayBuffer())
  if(prefix.startsWith('OggS')&&prefix.includes('OpusHead')){
-  if(!window['ogg-opus-decoder'])await new Promise((resolve,reject)=>{
+  if(!window['ogg-opus-decoder'])await (opusLoad??=new Promise((resolve,reject)=>{
    const script=document.createElement('script')
    script.src='https://cdn.jsdelivr.net/npm/ogg-opus-decoder@1.7.3/dist/ogg-opus-decoder.min.js'
    script.charset='utf-8';script.onload=resolve;script.onerror=()=>reject(Error('לא ניתן להוריד את מפענח Opus.'));document.head.append(script)
-  })
+  }).catch(e=>{opusLoad=null;throw e}))
   const decoder=new window['ogg-opus-decoder'].OggOpusDecoder({sampleRate:16000})
   try{
    await decoder.ready
@@ -239,13 +244,15 @@ async function* samples(f,active){
    if(active()){const part=await decoder.flush();if(part.samplesDecoded)yield mono(part)}
   }finally{decoder.free()}
  }else{
-  if(f.size>160e6||audio.duration>3600)throw Error('להקלטות מעל שעה השתמשו ב־Ogg Opus. אפשר תמיד לייבא תמליל קיים.')
-  if(!cached){
+  if(f.size>160e6||(!independent&&audio.duration>3600))throw Error('להקלטות מעל שעה השתמשו ב־Ogg Opus. אפשר תמיד לייבא תמליל קיים.')
+  let buffer=independent?null:cached
+  if(!buffer){
    const ac=new OfflineAudioContext(1,1,16000)
    let raw=await ac.decodeAudioData(await f.arrayBuffer())
-   cached=mono({channelData:Array.from({length:raw.numberOfChannels},(_,i)=>raw.getChannelData(i)),sampleRate:raw.sampleRate})
+   buffer=mono({channelData:Array.from({length:raw.numberOfChannels},(_,i)=>raw.getChannelData(i)),sampleRate:raw.sampleRate})
   }
-  yield cached
+  if(!independent)cached=buffer
+  yield buffer
  }
 }
 function mono({channelData:c,sampleRate}){
@@ -255,9 +262,9 @@ function mono({channelData:c,sampleRate}){
  for(const channel of c)for(let i=0;i<a.length;i++)a[i]+=channel[i]/c.length
  return a
 }
-async function* windows(f,from,until,active){
+async function* windows(f,from,until,active,independent=false){
  const rate=16000;let start=Math.round(from*rate),pos=0,n=0,block=new Float32Array(28*rate)
- for await(const buf of samples(f,active)){
+ for await(const buf of samples(f,active,independent)){
   let offset=Math.max(0,start-pos),max=Math.min(buf.length,Math.round(until*rate)-pos)
   while(offset<max&&active()){
    let size=Math.min(block.length-n,max-offset)
@@ -278,7 +285,7 @@ function infer(j,pcm,model,language){
  return new Promise((resolve,reject)=>{
   j.reject=reject
   j.worker.onmessage=({data:d})=>{
-   if('progress' in d){say('הורדת המודל · '+d.name+' · '+d.progress+'%');return}
+   if('progress' in d){if(j.batch)return;say('הורדת המודל · '+d.name+' · '+d.progress+'%');return}
    if(d.error)reject(Error(d.error));else resolve(d.text)
   }
   j.worker.onerror=()=>reject(Error('לא ניתן לטעון את מנוע הדפדפן.'))
@@ -286,7 +293,7 @@ function infer(j,pcm,model,language){
  })
 }
 async function recognize(mode){
- if(job)return alert('התמלול כבר פועל. אפשר לעצור אותו בסרגל הנגן.')
+ if(job||batchActive)return alert('התמלול כבר פועל. אפשר לעצור אותו בסרגל הנגן.')
  if(!recording)return alert('בחרו הקלטה תחילה.')
  if(location.protocol==='file:' && !window.bundledWorker)return alert('לתמלול מקומי יש לפתוח את גרסת האתר ב־GitHub Pages.')
  const f=recording,one=mode==='recheck',trial=mode==='trial',resume=mode==='resume'
