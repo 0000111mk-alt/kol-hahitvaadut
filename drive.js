@@ -3,6 +3,21 @@ const DriveInput=(()=>{
  const scope='https://www.googleapis.com/auth/drive.file'
  let token='',until=0,client=null,cfg=null,lib=null,picker=null,generation=0
  const msg=s=>$('gMsg').textContent=s
+ const settingsKey='kol:picker:web:v1'
+ const forget=()=>{try{localStorage.removeItem(settingsKey);return true}catch{return false}}
+ function restore(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(settingsKey))
+   if(!saved||![saved.id,saved.project,saved.key].every(s=>typeof s==='string'&&s.length<250))return
+   $('cid').value=saved.id;$('pid').value=saved.project;$('pickerKey').value=saved.key
+   $('keepConfig').checked=true
+   msg('נטענו פרטי היישום מהמחשב. לחצו על הכנת חיבור ואז התחברו לחשבון Google.')
+  }catch{}
+ }
+ $('keepConfig').onchange=()=>{
+  if(!$('keepConfig').checked)msg(forget()?'ההגדרות לא יישמרו אחרי רענון.':'בדקו את הגדרות אחסון האתר בדפדפן.')
+  else msg('לחצו על הכנת חיבור לשמירת פרטי היישום במחשב זה.')
+ }
  function load(src){
   return new Promise((resolve,reject)=>{
    const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject
@@ -13,11 +28,13 @@ const DriveInput=(()=>{
   ++generation;token='';until=0;client=cfg=null
   if(picker){picker.setVisible(false);picker=null}
   $('gPick').disabled=true;$('pickerKey').value=''
-  msg('פרטי החיבור נוקו מהלשונית. ביטול הרשאה קבוע נעשה בחשבון Google.')
+  $('cid').value=$('pid').value='';$('keepConfig').checked=false;$('gSettings').open=true
+  msg(forget()?'פרטי החיבור נמחקו מהיישום. ביטול הרשאה קבוע נעשה בחשבון Google.':'לא ניתן היה לאמת את מחיקת ההגדרות. נקו את אחסון האתר בדפדפן.')
  }
  $('gExit').onclick=disconnect
  $('addDrive').onclick=()=>{
   if(batchActive)return
+  if(!cfg&&!$('cid').value&&!$('pickerKey').value)restore()
   $('gSettings').open=!cfg
   $('driveDialog').showModal()
  }
@@ -38,7 +55,12 @@ const DriveInput=(()=>{
      if(r.error||!r.access_token){msg('לא התקבל אישור גישה.');return}
      token=r.access_token;until=Date.now()+Number(r.expires_in||3600)*1000-30000;select()
     },error_callback:()=>msg('ההתחברות לא הושלמה. ודאו שחלונות קופצים מותרים באתר.')})
-   $('gPick').disabled=false;$('gSettings').open=false;msg('כעת אפשר להתחבר ולבחור כמה הקלטות.')
+   let note=''
+   if($('keepConfig').checked){
+    try{localStorage.setItem(settingsKey,JSON.stringify({id,project,key}));note='פרטי היישום נשמרו בדפדפן. '}
+    catch{note='השמירה נכשלה. החיבור זמין בלשונית זו. '}
+   }else forget()
+   $('gPick').disabled=false;$('gSettings').open=false;msg(note+'כעת אפשר להתחבר ולבחור כמה הקלטות.')
   }catch{lib=null;msg('לא ניתן לטעון את Google. בדקו את החיבור או השתמשו בתיקייה מקומית.')}
  }
  $('gPick').onclick=()=>{if(token&&Date.now()<until)select();else client?.requestAccessToken({prompt:'select_account'})}
