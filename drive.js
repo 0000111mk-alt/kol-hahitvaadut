@@ -137,17 +137,41 @@ const DriveInput=typeof document==='undefined'?null:(()=>{
   }catch{retry('לא ניתן לפתוח תצוגה זו. נסו לבחור ״כל הקבצים״ ופתחו שוב את חלון הבחירה.')}
  }
  async function get(r,signal){
-  if(!token||Date.now()>=until)throw Error('נדרשת התחברות ל־Google Drive. התחברו שוב ולחצו על התחלה.')
   if(!/^[\w-]+$/.test(r.driveId))throw Error('מזהה קובץ לא תקין.')
-  const headers={Authorization:'Bearer '+token}
-  if(r.resource&&/^[\w-]+$/.test(r.resource))headers['X-Goog-Drive-Resource-Keys']=r.driveId+'/'+r.resource
-  const res=await fetch('https://www.googleapis.com/drive/v3/files/'+r.driveId+'?alt=media&supportsAllDrives=true',{method:'GET',headers,signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})
-  if(res.status===401){token='';throw Error('האישור פג. התחברו שוב ל־Google Drive.')}
-  if(res.status===403)throw Error('Google מנעה את הקריאה. בדקו שהבעלים מאפשר הורדה ושהחשבון הנכון מחובר.')
-  if(res.status===404)throw Error('הקובץ לא נמצא בחשבון זה או שהגישה חסרה. בחרו אותו שוב דרך ״שותפו איתי״ או דרך הקישור.')
-  if(!res.ok)throw Error('הקובץ לא זמין לקריאה ב־Drive ('+res.status+'). בחרו אותו מחדש.')
-  const blob=await res.blob()
-  return new File([blob],r.name,{type:blob.type})
+  const url='https://www.googleapis.com/drive/v3/files/'+r.driveId+'?supportsAllDrives=true&'
+  async function request(query,range){
+   if(!token||Date.now()>=until)throw Error('נדרשת התחברות ל־Google Drive. התחברו שוב ולחצו על התחלה.')
+   const headers={Authorization:'Bearer '+token}
+   if(range)headers.Range=range
+   if(r.resource&&/^[\w-]+$/.test(r.resource))headers['X-Goog-Drive-Resource-Keys']=r.driveId+'/'+r.resource
+   const res=await fetch(url+query,{method:'GET',headers,signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})
+   if(res.status===401){token='';throw Error('האישור פג. התחברו שוב ל־Google Drive.')}
+   if(res.status===403)throw Error('Google מנעה את הקריאה. בדקו את הרשאת ההורדה ואת החשבון.')
+   if(res.status===404)throw Error('הקובץ לא נמצא או שהגישה חסרה. בחרו אותו שוב דרך ״שותפו איתי״ או דרך הקישור.')
+   if(!res.ok)throw Error('הקובץ לא זמין לקריאה ב־Drive ('+res.status+'). נסו להמשיך מאוחר יותר.')
+   return res
+  }
+  const meta=await (await request('fields=size,modifiedTime,md5Checksum')).json()
+  const size=Number(meta.size),version=meta.md5Checksum||meta.modifiedTime
+  if(!Number.isSafeInteger(size)||size<=0)throw Error('גודל הקובץ אינו זמין. בחרו קובץ שמע מקורי.')
+  if(r.rows.length&&r.version&&r.version!==version)throw Error('קובץ המקור השתנה. גבו את העבודה ואפסו את הרשומה לפני תמלול מחדש.')
+  r.version=version
+  if(size<=AudioFlow.small){
+   const blob=await (await request('alt=media')).blob()
+   if(blob.size!==size)throw Error('ההורדה לא הושלמה. נסו שוב.')
+   return new File([blob],r.name,{type:blob.type,lastModified:Date.parse(meta.modifiedTime)||0})
+  }
+  // A server ignoring Range must never trigger an accidental multi-GB download.
+  const read=AudioFlow.ranged(size,async(start,end)=>{
+   const response=await request('alt=media','bytes='+start+'-'+(end-1))
+   const cr=response.headers.get('Content-Range')
+   if(response.status!==206||(cr&&cr!=='bytes '+start+'-'+(end-1)+'/'+size)){
+    await response.body?.cancel()
+    throw Error('דרייב לא אישר קריאה חלקית. אפשר לבחור קובץ מקומי מהמחשב.')
+   }
+   return new Uint8Array(await response.arrayBuffer())
+  })
+  return {name:r.name,size,read,lastModified:Date.parse(meta.modifiedTime)||0}
  }
  return {get}
 })()

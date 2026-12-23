@@ -79,3 +79,36 @@ assert.deepEqual(D.selected(mixed,file),[{id:'test-id',name:'sample.MP3',resourc
 assert.equal(D.selected(mixed,folder)[0].resource,'')
 assert.equal(D.selected([{...mixed[0],resourceKey:'picker-key'}],file)[0].resource,'picker-key')
 console.log('13 Drive picker checks passed')
+
+const Flow=require('./audio.js')
+async function audioTests(){
+ const samples=new Float32Array(61*16000).fill(.1)
+ samples.fill(0,25*16000,26*16000)
+ const cut=Flow.boundary(samples)
+ assert.ok(cut>25*16000&&cut<26*16000)
+ assert.equal(Flow.boundary(new Float32Array(28*16000)),28*16000)
+ const chunks=[]
+ for await(const block of Flow.divide([samples.slice(0,50000),samples.slice(50000)],()=>true))chunks.push(block)
+ assert.equal(chunks[0].length,cut)
+ assert.ok(chunks.every(c=>c.length<=28*16000))
+ assert.deepEqual(Buffer.concat(chunks.map(c=>Buffer.from(c.buffer))),Buffer.from(samples.buffer))
+ const again=[]
+ for await(const b of Flow.divide([samples.subarray(cut)],()=>true))again.push(b.length)
+ assert.deepEqual(again,chunks.slice(1).map(c=>c.length))
+ let active=true,count=0
+ for await(const b of Flow.divide([samples],()=>active,false)){
+  assert.equal(b.length,28*16000);active=false;count++
+ }
+ assert.equal(count,1)
+ const data=Uint8Array.from({length:35},(_,i)=>i)
+ const reads=[],read=Flow.ranged(data.length,async(a,b)=>{reads.push([a,b]);return data.slice(a,b)},8)
+ assert.deepEqual(await read(7,14),data.slice(7,14))
+ assert.deepEqual(await read(8,12),data.slice(8,12))
+ assert.deepEqual(reads,[[0,8],[8,16]])
+ assert.deepEqual(await read(31,35),data.slice(31))
+ await assert.rejects(read(-1,1))
+ await assert.rejects(read(15,36))
+ await assert.rejects(Flow.ranged(35,async()=>new Uint8Array(1))(0,8))
+ console.log('Audio boundaries, sample continuity, resume, cancellation and ranged reads passed')
+}
+audioTests().catch(e=>{console.error(e);process.exitCode=1})
