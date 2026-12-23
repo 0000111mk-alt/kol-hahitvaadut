@@ -53,3 +53,29 @@ assert.equal(L.supplement('אז ״'+bad+'״.',[],lookup)[0].start,4)
 assert.equal(L.supplement('כש'+bad,[],lookup).length,0)
 assert.equal(L.supplement(bad,[{start:0,from:bad,to:'אחר'}],lookup).length,1)
 console.log('15 independent evidence checks passed')
+const D=require('./drive.js')
+const folder=D.parseLink('https://drive.google.com/drive/u/1/folders/test-folder?resourcekey=test-resource')
+const file=D.parseLink('https://drive.google.com/file/d/test-id/view?resourcekey=test-resource')
+assert.equal(folder.folder,true)
+assert.equal(file.folder,false)
+assert.equal(D.parseLink('https://drive.google.com.evil.invalid/file/d/test-id/view'),null)
+assert.equal(D.parseLink('https://drive.google.com/drive/my-drive'),null)
+assert.equal(D.parseLink('https://drive.google.com/open?id=test-id').id,'test-id')
+const g={ViewId:{DOCS:0},DocsView:class {
+ setIncludeFolders(yes){this.folders=yes;return this}
+ setSelectFolderEnabled(yes){this.selectFolders=yes;return this}
+ setOwnedByMe(v){this.owner=v}
+ setEnableDrives(v){this.drives=v}
+ setParent(v){this.parent=v}
+ setFileIds(v){this.file=v}
+}}
+assert.deepEqual({...D.view(g,'shared')},{folders:true,selectFolders:false,owner:false})
+assert.deepEqual({...D.view(g,'drives')},{folders:true,selectFolders:false,drives:true})
+assert.deepEqual({...D.view(g,'all')},{folders:true,selectFolders:false})
+assert.equal(D.view(g,'link',folder).parent,folder.id)
+assert.equal(D.view(g,'link',file).file,file.id)
+const mixed=[{id:file.id,name:'sample.MP3',mimeType:'application/octet-stream'},{id:'x',name:'recording',mimeType:'audio/aac'},{id:'y',name:'notes.pdf',mimeType:'application/pdf'},{id:'z',name:'folder.mp3',mimeType:'application/vnd.google-apps.folder'}]
+assert.deepEqual(D.selected(mixed,file),[{id:'test-id',name:'sample.MP3',resource:'test-resource'},{id:'x',name:'recording',resource:''}])
+assert.equal(D.selected(mixed,folder)[0].resource,'')
+assert.equal(D.selected([{...mixed[0],resourceKey:'picker-key'}],file)[0].resource,'picker-key')
+console.log('13 Drive picker checks passed')

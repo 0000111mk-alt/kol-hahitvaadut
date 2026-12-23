@@ -165,11 +165,19 @@ const LibraryLab=(()=>{
   }
   refresh();status('נוספו '+count+' הקלטות. קבצים זהים ברשימה חוברו מחדש.')
  }
- function drive(items){
+ function drive(items,skipped=0){
   if(busy())return
   let count=0
-  for(const x of items)if(insert({...item('drive:'+x.id,x.name,'drive'),driveId:x.id,resource:x.resource||''}))count++
-  refresh();status('נוספו '+count+' הקלטות מדרייב. קבצים יירדו רק בעת שימוש.')
+  for(const x of items){
+   const id='drive:'+x.id,old=records.get(id)
+   if(old){
+    if(x.resource&&old.resource!==x.resource){old.resource=x.resource;persist(old)}
+    continue
+   }
+   if(insert({...item(id,x.name,'drive'),driveId:x.id,resource:x.resource||''}))count++
+  }
+  refresh()
+  status('נוספו '+count+' הקלטות מדרייב.'+(items.length>count?' כבר באוסף · '+(items.length-count)+'.':'')+(skipped?' דילגנו על '+skipped+' פריטים שאינם הקלטות מזוהות.':'')+' קבצים יירדו רק בעת שימוש.')
  }
  for(const [a,b] of [['addMany','many'],['addDir','dirfiles']]){
   $(a).onclick=()=>{if(!busy()){$(b).value='';$(b).click()}}

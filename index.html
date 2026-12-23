@@ -55,6 +55,12 @@
 </section>
 <dialog id="driveDialog"><h2>בחירה מ־Google Drive</h2>
 <p>בחרו רק קובצי שמע שתרצו לעבד. באתר נעשה שימוש בקריאה בלבד. חלון ההסכמה של Google כולל גם אפשרות לערוך את הקבצים שנבחרו, כחלק מהרשאת drive.file. התוכנה אינה משנה דבר בדרייב. <a href="privacy.html" target="_blank" rel="noopener noreferrer">מדיניות פרטיות</a></p>
+<div class="flex"><label for="gSource"><strong>איפה לחפש?</strong></label>
+<select id="gSource" class="grow"><option value="all">כל הקבצים</option><option value="shared">שותפו איתי</option><option value="drives">אחסון שיתופי</option><option value="link">קישור לקובץ או לתיקייה</option></select></div>
+<div id="gAddressLabel" hidden><label for="gAddress">קישור מ־Google Drive</label>
+<input type="url" id="gAddress" dir="ltr" autocomplete="off" spellcheck="false" style="width:100%" placeholder="https://drive.google.com/…">
+<p>אם יש בקישור מפתח משאב או שהוא לא נפתח, פתחו אותו תחילה בדרייב באותו חשבון וחזרו לכאן. קישור לא מעניק הרשאות חדשות.</p></div>
+<p>בתיקייה משותפת פתחו את התיקייה ובחרו את ההקלטות שבתוכה. מוצגים גם קבצים אחרים כדי שתוכלו למצוא הקלטות שסווגו בטעות. ניתן לבחור כמה הקלטות יחד.</p>
 <details id="gSettings"><summary>הגדרת החיבור במחשב הזה</summary><p>נדרשים פרטי יישום אינטרנט באותו פרויקט Google Cloud עם Drive API ו־Picker API. אין להזין סוד לקוח. מפתח הדפדפן צריך להיות מוגבל ל־Picker ולכתובת האתר.</p>
 <label>מזהה לקוח אינטרנטי<input id="cid" dir="ltr" autocomplete="off" placeholder="OAuth client ID"></label>
 <label>מספר פרויקט<input id="pid" inputmode="numeric" dir="ltr" autocomplete="off"></label>
@@ -73,4 +79,4 @@
 <label>שפה <select id="language"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
 <p>מודל ivrit.ai מיועד לעברית ומצריך הורדה של כ־1.1 ג״ב. מומלץ להתחיל בבדיקה של 28 שניות. תמלול מלא מחליף את העבודה הנוכחית לאחר קבלת התוצאה הראשונה. אפשר לעצור בין קטעים ולהמשיך עם אותו קובץ. השאירו את הלשונית פתוחה בזמן הריצה.</p><div class="flex"><button id="trial">בדיקת פתיחה</button><button class="primary" id="start">התחלה מההתחלה</button><button id="resume">המשך תמלול</button><button id="recheck">השוואת הקטע הנבחר</button></div></dialog>
 <dialog id="help"><h2>איך מתחילים?</h2><ol><li>ללימוד מאוסף בחרו ״האזנה לאוסף״. סמנו דובר לכל קבוצת קבצים, הוסיפו את ההקלטות ובחרו ״התחלת האזנה״. אפשר לבחור בתמליל קיים ולחסוך את עיבוד השמע. במילון המתפתח בדקו את הנוסח וכיוון התיקון לפני אישור. ייצאו את המילון בנפרד.</li><li>להקלטה חדשה בוחרים ״תמלול חדש״. למי שכבר יש תמליל, אפשר לפתוח אותו ולחבר את השמע בנפרד.</li><li>בוחרים קטע ומאזינים. אפשר להאט את הניגון או להפעיל לולאה. במצב השוואה, לחיצה על נוסח מעתיקה אותו לעורך.</li><li>תיקוני המילון מבוססים על דמיון בכתיב ובהגייה. לחצו על הצעה כדי להחיל אותה פעם אחת. לחיפוש מקור אפשר לצרף TXT עם שורה לכל מקור.</li><li>אשרו רק קטע שנבדק. גיבוי JSON שומר את התקדמות העבודה ומאפשר לפתוח אותה שוב גם במחשב אחר.</li></ol><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
-<script src="engine.js?v=2"></script><script src="lexicon.js?v=4"></script><script src="app.js?v=4"></script><script src="collection.js?v=4"></script><script src="drive.js?v=3"></script></body></html>
+<script src="engine.js?v=2"></script><script src="lexicon.js?v=4"></script><script src="app.js?v=4"></script><script src="collection.js?v=5"></script><script src="drive.js?v=5"></script></body></html>

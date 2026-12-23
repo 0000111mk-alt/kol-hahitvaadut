@@ -1,5 +1,45 @@
+// Only pass an ID to Google Picker. Pasting a URL never authorizes a download.
+const DriveSelection=(()=>{
+ function parseLink(value){
+  try{
+   const u=new URL(value.trim())
+   if(u.origin!=='https://drive.google.com'||u.username||u.password)return null
+   const folder=u.pathname.match(/^\/(?:drive\/)?(?:u\/\d+\/)?folders\/([\w-]+)(?:\/|$)/)
+   const file=u.pathname.match(/^\/file\/(?:u\/\d+\/)?d\/([\w-]+)(?:\/|$)/)
+   const id=folder?.[1]||file?.[1]||(u.pathname==='/open'&&u.searchParams.get('id'))
+   if(!id||!/^[-\w]+$/.test(id))return null
+   const resource=u.searchParams.get('resourcekey')||''
+   return {id,folder:!!folder,resource:/^[-\w]+$/.test(resource)?resource:''}
+  }catch{return null}
+ }
+ function view(g,mode,link){
+  const v=new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false)
+  if(mode==='shared')v.setOwnedByMe(false)
+  if(mode==='drives')v.setEnableDrives(true)
+  if(mode==='link'){
+   if(link.folder)v.setParent(link.id)
+   else v.setFileIds(link.id)
+  }
+  return v
+ }
+ function selected(docs,link){
+  const result=[]
+  for(const d of docs){
+   if(!d?.id||!/^[-\w]+$/.test(d.id)||!d.name)continue
+   const mime=String(d.mimeType||'').toLowerCase(),name=String(d.name)
+   if(mime.startsWith('application/vnd.google-apps.'))continue
+   if(!mime.startsWith('audio/')&&mime!=='application/ogg'&&!/\.(?:ogg|oga|opus|mp3|wav|wave|m4a|m4b|aac|flac|webm|mp4|3gp|amr|wma)$/i.test(name))continue
+   const fallback=link&&!link.folder&&link.id===d.id?link.resource:''
+   result.push({id:d.id,name,resource:d.resourceKey||fallback})
+  }
+  return result
+ }
+ return {parseLink,view,selected}
+})()
+if(typeof module!=='undefined')module.exports=DriveSelection
+
 // Browser-only Google integration. The app only performs GET on files explicitly returned by the picker.
-const DriveInput=(()=>{
+const DriveInput=typeof document==='undefined'?null:(()=>{
  const scope='https://www.googleapis.com/auth/drive.file'
  let token='',until=0,client=null,cfg=null,lib=null,picker=null,generation=0
  const msg=s=>$('gMsg').textContent=s
@@ -25,7 +65,7 @@ const DriveInput=(()=>{
   })
  }
  function disconnect(){
-  ++generation;token='';until=0;client=cfg=null
+  ++generation;token='';until=0;client=cfg=null;address.value=''
   if(picker){picker.setVisible(false);picker=null}
   $('gPick').disabled=true;$('pickerKey').value=''
   $('cid').value=$('pid').value='';$('keepConfig').checked=false;$('gSettings').open=true
@@ -63,23 +103,38 @@ const DriveInput=(()=>{
    $('gPick').disabled=false;$('gSettings').open=false;msg(note+'כעת אפשר להתחבר ולבחור כמה הקלטות.')
   }catch{lib=null;msg('לא ניתן לטעון את Google. בדקו את החיבור או השתמשו בתיקייה מקומית.')}
  }
- $('gPick').onclick=()=>{if(token&&Date.now()<until)select();else client?.requestAccessToken({prompt:'select_account'})}
+ const source=$('gSource'),address=$('gAddress')
+ source.onchange=()=>{
+  $('gAddressLabel').hidden=source.value!=='link'
+  if(source.value!=='link')address.value=''
+ }
+ $('gPick').onclick=()=>{
+  if(source.value==='link'&&!DriveSelection.parseLink(address.value))return msg('הדביקו קישור Google Drive לקובץ או לתיקייה. קישור לתיקייה צריך לכלול folders.')
+  if(token&&Date.now()<until)select()
+  else client?.requestAccessToken({prompt:'select_account'})
+ }
  function select(){
-  const g=google.picker
-  const view=new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false)
-  view.setMimeTypes('audio/mpeg,audio/mp3,audio/ogg,audio/opus,application/ogg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav,audio/flac,audio/webm')
+  const g=google.picker,mode=source.value,link=mode==='link'?DriveSelection.parseLink(address.value):null
   const version=generation
-  $('driveDialog').close()
-  picker=new g.PickerBuilder().addView(view).setDeveloperKey(cfg.key).setAppId(cfg.project).setOAuthToken(token)
-   .setOrigin(location.origin).enableFeature(g.Feature.MULTISELECT_ENABLED).setTitle('בחירת הקלטות לאוסף')
-   .setCallback(data=>{
-    if(version!==generation)return
-    if(data.action===g.Action.PICKED){
-     const items=(data.docs||[]).filter(d=>/^[a-zA-Z0-9_-]+$/.test(d.id)&&d.mimeType!=='application/vnd.google-apps.folder').map(d=>({id:d.id,name:String(d.name),resource:d.resourceKey||''}))
-     LibraryLab.drive(items)
-    }
-   }).build()
-  picker.setVisible(true)
+  const retry=s=>{if(!$('driveDialog').open)$('driveDialog').showModal();msg(s)}
+  try{
+   const view=DriveSelection.view(g,mode,link)
+   const title={all:'בחירת הקלטות לאוסף',shared:'שותפו איתי',drives:'אחסון שיתופי',link:'בחירה מקישור'}[mode]
+   $('driveDialog').close()
+   picker=new g.PickerBuilder().addView(view).setDeveloperKey(cfg.key).setAppId(cfg.project).setOAuthToken(token)
+    .setOrigin(location.origin).setLocale('iw').enableFeature(g.Feature.MULTISELECT_ENABLED).setTitle(title)
+    .setCallback(data=>{
+     if(version!==generation)return
+     if(data.action===g.Action.CANCEL)return retry('אפשר לבחור מקום אחר לחיפוש ולפתוח שוב את חלון הבחירה.')
+     if(data.action!==g.Action.PICKED)return
+     const docs=data.docs||[],items=DriveSelection.selected(docs,link)
+     if(!items.length)return retry('לא נבחרה הקלטה מתאימה. פתחו את התיקייה או את יעד הקיצור ובחרו את קובצי השמע עצמם.')
+     address.value=''
+     if(mode==='link'){source.value='all';source.onchange()}
+     LibraryLab.drive(items,docs.length-items.length)
+    }).build()
+   picker.setVisible(true)
+  }catch{retry('לא ניתן לפתוח תצוגה זו. נסו לבחור ״כל הקבצים״ ופתחו שוב את חלון הבחירה.')}
  }
  async function get(r,signal){
   if(!token||Date.now()>=until)throw Error('נדרשת התחברות ל־Google Drive. התחברו שוב ולחצו על התחלה.')
@@ -88,6 +143,8 @@ const DriveInput=(()=>{
   if(r.resource&&/^[\w-]+$/.test(r.resource))headers['X-Goog-Drive-Resource-Keys']=r.driveId+'/'+r.resource
   const res=await fetch('https://www.googleapis.com/drive/v3/files/'+r.driveId+'?alt=media&supportsAllDrives=true',{method:'GET',headers,signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})
   if(res.status===401){token='';throw Error('האישור פג. התחברו שוב ל־Google Drive.')}
+  if(res.status===403)throw Error('Google מנעה את הקריאה. בדקו שהבעלים מאפשר הורדה ושהחשבון הנכון מחובר.')
+  if(res.status===404)throw Error('הקובץ לא נמצא בחשבון זה או שהגישה חסרה. בחרו אותו שוב דרך ״שותפו איתי״ או דרך הקישור.')
   if(!res.ok)throw Error('הקובץ לא זמין לקריאה ב־Drive ('+res.status+'). בחרו אותו מחדש.')
   const blob=await res.blob()
   return new File([blob],r.name,{type:blob.type})
