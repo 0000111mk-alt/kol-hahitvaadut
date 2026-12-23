@@ -140,7 +140,7 @@ const LibraryLab=(()=>{
    const origin=r.kind==='editor'?'תמליל':r.kind==='drive'?'Google Drive':'מחשב'
    const duration=elapsed?stamp(elapsed):''
    const detail=[origin,r.speaker,r.rows.length?(r.rows.length===1?'קטע אחד':r.rows.length+' קטעים'):'',duration&&('תומללו '+duration),r.hits.length?r.hits.length+' הצעות':'']
-   if(r.rows.length&&r.settings&&pending(r))detail.push([r.settings.model,r.settings.second].filter(Boolean).map(m=>choiceNames[m]).join(' + '))
+   if(!r.notice&&r.rows.length&&r.settings&&pending(r))detail.push([r.settings.model,r.settings.second].filter(Boolean).map(m=>choiceNames[m]).join(' + '))
    meta.append(name,node('small',detail.filter(Boolean).join(' · ')))
    top.append(icon,meta,badge)
    row.append(top)
@@ -160,7 +160,7 @@ const LibraryLab=(()=>{
     more.append(speaker)
     if(r.kind!=='editor'&&r.rows.length)more.append(button('איפוס',async()=>{
      if(!confirm('לאפס את הפענוחים וההצעות של הקובץ כדי לעבד אותו מחדש?'))return
-     Object.assign(r,{rows:[],hits:[],terms:[],state:'new',settings:null,error:''});await persist(r);refresh()
+     Object.assign(r,{rows:[],hits:[],terms:[],state:'new',settings:null,error:'',notice:''});await persist(r);refresh()
     }))
     more.append(button('הסרה',async()=>{
      if(!confirm('להסיר את הרשומה והפענוחים מהאוסף המקומי? קובץ המקור יישאר במקומו.'))return
@@ -168,6 +168,8 @@ const LibraryLab=(()=>{
     },'danger'))
     row.append(more)
    }
+   if(r.notice)row.append(node('p',r.notice,'issue'))
+   if(r.rows.at(-1)?.awaiting)row.append(node('small','הנוסח הראשון נשמר · ההשוואה טרם הושלמה','phase'))
    if(!offline&&r.state==='error')row.append(node('p',r.error,'issue'))
    if(view&&r.state==='running'){
     view.element=node('small','','phase');updateClock(view)
@@ -226,7 +228,7 @@ const LibraryLab=(()=>{
  }
  async function openRecord(r){
   if(busy())return
-  if(doc.collectionId===r.id&&doc.rows.length===r.rows.length&&r.rows.every((x,i)=>x.a===doc.rows[i].a&&x.t===doc.rows[i].t)){
+  if(doc.collectionId===r.id&&doc.rows.length===r.rows.length&&r.rows.every((x,i)=>x.a===doc.rows[i].a&&x.t===doc.rows[i].t&&x.b===doc.rows[i].b)){
    revealEditor()
    if(!recording&&r.kind!=='editor'){
     const target=doc
@@ -319,7 +321,7 @@ const LibraryLab=(()=>{
   status('עוצר לאחר שמירת הקטעים שהושלמו…')
  }
  $('batchStop').onclick=halt
- const worker=()=>({worker:new Worker('recognition.js?v=7'),abort:new AbortController(),batch:true})
+ const worker=()=>({worker:new Worker('recognition.js?v=8'),abort:new AbortController(),batch:true})
  async function lane(todo,total){
   // One worker per model in a lane, reused across recordings.
   const pool=new Map()
@@ -327,27 +329,70 @@ const LibraryLab=(()=>{
   while(todo.length&&!cancelled){
    const r=todo.shift(),cfg=r.settings
    live.set(r.id,{start:Date.now(),changed:Date.now(),text:'קורא את הקובץ'})
-   r.state='running';r.error='';queue()
+   r.state='running';r.error='';if(!r.rows.length)r.notice='';queue()
    try{
     for(const [m,w] of pool)if(m!==cfg.model&&m!==cfg.second){w.worker.terminate();pool.delete(m)}
-    const main=get(cfg.model)
-    const f=await fileFor(r,main.abort.signal)
+    let main=cfg.model,other=cfg.second
+    const lang=m=>languageFor(m)||cfg.lang
+    const f=await fileFor(r,get(main).abort.signal)
     if(cancelled)break
     let next=r.rows.at(-1)?.stop??r.rows.length*28
+    const downgrade=(broken,working,err)=>{
+     if(cancelled||!working||lang(broken)!==lang(working))throw err
+     pool.get(broken)?.worker.terminate();pool.delete(broken)
+     r.notice='המשך במנוע יחיד · '+choiceNames[working]+'. '+String(err.message||err).slice(0,190)
+     main=working;other=''
+    }
+    const run=(model,pcm,number)=>{
+     const w=get(model)
+     w.report=msg=>phase(r,msg+' · קטע '+number)
+     w.report('מכין קטע · '+choiceNames[model])
+     return infer(w,pcm,model,lang(model))
+    }
+    // The first result is durable before the comparison worker starts. Never re-run it on resume.
+    async function compare(line,pcm){
+     try{
+      line.b=await run(other,pcm,r.rows.length)
+      if(cancelled)return
+     }catch(e){downgrade(other,main,e)}
+     delete line.awaiting
+     await persist(r)
+    }
+    const last=r.rows.at(-1)
+    if(last?.awaiting&&other){
+     for await(const audio of windows(f,last.t,last.stop,()=>!cancelled,false)){
+      if(cancelled)break
+      await compare(last,audio)
+      break
+     }
+     if(cancelled)break
+     if(last.awaiting)throw Error('לא ניתן לקרוא שוב את הקטע להשוואה.')
+    }
     for await(const pcm of windows(f,next,cfg.span||Infinity,()=>!cancelled,true)){
      if(cancelled)break
      const t=next,stop=Math.round(next*16000+pcm.length)/16000
      const completed=total-todo.length-live.size
      status('הסתיימו '+completed+' מתוך '+total+' · כעת בעיבוד '+live.size)
-     const report=msg=>phase(r,msg+' · קטע '+(r.rows.length+1))
-     main.report=report;report('מכין את הקטע')
-     if(cfg.second)get(cfg.second).report=report
-     const copy=cfg.second?pcm.slice():null
-     const a=await infer(main,pcm,cfg.model,languageFor(cfg.model)||cfg.lang)
+     const copy=other?pcm.slice():null
+     let text
+     try{text=await run(main,pcm,r.rows.length+1)}
+     catch(e){
+      downgrade(main,other,e)
+      try{text=await run(main,copy,r.rows.length+1)}
+      catch(secondError){r.notice='';throw Error('שני המנועים נכשלו. '+String(e.message).slice(0,70)+' · '+String(secondError.message).slice(0,70))}
+     }
      if(cancelled)break
-     const b=copy?await infer(get(cfg.second),copy,cfg.second,languageFor(cfg.second)||cfg.lang):undefined
+     const line={t,stop,a:text||'[לא פוענח]',engine:main}
+     if(other)line.awaiting=true
+     r.rows.push(line);next=stop
+     await persist(r)
      if(cancelled)break
-     r.rows.push({t,stop,a:a||'[לא פוענח]',b});next=stop;await persist(r);phase(r,'קורא שמע');queue()
+     if(other){
+      queue()
+      await compare(line,copy)
+     }
+     if(cancelled)break
+     phase(r,'קורא שמע');queue()
     }
     if(!cancelled&&!r.rows.length)throw Error('לא נמצא שמע נתמך.')
     r.state=cancelled?'paused':'done'
@@ -383,7 +428,7 @@ const LibraryLab=(()=>{
    for(const w of workers)w.worker.terminate()
    workers=[];batchActive=false;refresh()
    const failed=[...records.values()].filter(r=>r.state==='error'&&!missing(r)).length
-   status((unexpected?'חלק מהעיבוד נכשל. בדקו את הרשומות ונסו שנית.':cancelled?'התמלול נעצר. קטעים שהושלמו נשמרו.':'התמלול הסתיים.')+(failed?' קבצים שלא הושלמו · '+failed:'')+([...records.values()].some(r=>pending(r)&&missing(r))?' דילגנו על הקלטות שדורשות חיבור מחדש.':''))
+   status((unexpected?'חלק מהעיבוד נכשל. בדקו את הרשומות ונסו שנית.':cancelled?'התמלול נעצר. קטעים שהושלמו נשמרו.':failed?'התור הסתיים עם שגיאות.':'התמלול הסתיים.')+(failed?' קבצים שלא הושלמו · '+failed:'')+([...records.values()].some(r=>pending(r)&&missing(r))?' דילגנו על הקלטות שדורשות חיבור מחדש.':''))
   }
  }
  $('saveLex').onclick=()=>download('json',JSON.stringify({format:'kol-dictionary-1',terms:sharedTerms}),'kol-dictionary')

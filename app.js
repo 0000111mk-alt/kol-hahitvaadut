@@ -77,7 +77,7 @@ function render(){
  const r=current();$('title').textContent=doc.name
  $('where').textContent='קטע '+(index+1)+'  ·  '+stamp(r.t)
  $('variants').replaceChildren()
- variant(doc.demo?'דוגמה א׳':'תמליל מקור',r.a,r.b||r.second||r.a)
+ variant(doc.demo?'דוגמה א׳':Object.hasOwn(choiceNames,r.engine)?choiceNames[r.engine]:'תמליל מקור',r.a,r.b||r.second||r.a)
  if(r.b!=null)variant(doc.alt||'נוסח נוסף',r.b||'[אין קטע מקביל]',r.a)
  if(r.second)variant('בדיקה מקומית נוספת',r.second,r.a)
  edit.value=body(r);proposals();list()
@@ -323,15 +323,15 @@ function infer(j,pcm,model,language){
   j.reject=reject
   j.worker.onmessage=({data:d})=>{
    if('progress' in d||d.stage){
-    const phase=d.stage==='decode'?'מתמלל':d.stage==='load'||d.progress>=100?'מכין את המנוע':'טוען רכיב של המנוע · '+d.progress+'%'
+    const phase=d.stage==='repair'?'מוריד מחדש רכיב פגום':d.stage==='decode'?'מתמלל':d.stage==='load'||d.progress>=100?'מכין את המנוע':'טוען רכיב של המנוע · '+d.progress+'%'
     const msg=phase+' · '+choiceNames[model]
     if(j.batch)j.report?.(msg)
     else say(msg)
     return
    }
-   if(d.error)reject(Error(d.error));else resolve(d.text)
+   if(d.error)reject(Error(choiceNames[model]+' · '+d.error));else resolve(d.text)
   }
-  j.worker.onerror=()=>reject(Error('לא ניתן לטעון את מנוע הדפדפן.'))
+  j.worker.onerror=()=>reject(Error(choiceNames[model]+' · לא ניתן לטעון את מנוע הדפדפן.'))
   j.worker.postMessage({pcm,model,language},[pcm.buffer])
  })
 }
@@ -348,7 +348,7 @@ async function recognize(mode){
  const at=index,r=current()
  let t=one?r.t:resume?doc.pending.next:0,until=one?end(at):trial?28:Infinity
  $('recognize').close();revealEditor()
- const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=7'),cancel:false}
+ const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=8'),cancel:false}
  $('running').hidden=false;$('stop').disabled=false;$('progress').value=0
  let begun=resume,any=false,alternatives=[]
  try{

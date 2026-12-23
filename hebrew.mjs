@@ -33,14 +33,44 @@ export function features(pcm){
  return out
 }
 const base='https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he/resolve/main/'
+// ivrit-ai/zipformer2-66m-streaming-he, revision ee769a2a13b887f91572eec349458bfb0fe79e7a
+const manifest={
+ 'onnx/config.json':[10365,'6ad75405069d306cf96f1642e8093f7642773f40082c39a0ce7a3d270b1db920'],
+ 'sherpa-onnx/decoder.int8.onnx':[1049105,'feb03e7c8aa761593a9284a6fa1e91259be3702de75f630062256c1a59c5a906'],
+ 'sherpa-onnx/encoder.int8.onnx':[70478964,'6c6febcb74a09435315a1d872a6539f6e7fc2c333533f14c74edc0e85c49ffcd'],
+ 'sherpa-onnx/joiner.int8.onnx':[771805,'1d2c6d8e6dabc5eb52de52e95718e9bdfbffbfe7ead3808fb5ffd74e83bd9cae'],
+ 'sherpa-onnx/tokens.txt':[17086,'e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a'],
+}
+async function verified(response,path){
+ const [size,digest]=manifest[path]
+ if(response.status!==200||response.headers.get('content-type')?.includes('text/html'))throw Error('התקבלה תשובה שגויה')
+ const bytes=await response.arrayBuffer()
+ if(bytes.byteLength!==size)throw Error('גודל הקובץ שגוי')
+ const hash=await crypto.subtle.digest('SHA-256',bytes)
+ if(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')!==digest)throw Error('תוכן הקובץ שגוי')
+ return bytes
+}
 async function resource(path){
  const url=base+path
  let cache
- try{cache=await caches.open('kol-public-zipformer-v1');const hit=await cache.match(url);if(hit)return hit}catch{}
- const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer'})
- if(!r.ok)throw Error('הורדת Zipformer נכשלה · '+r.status)
- if(cache)try{await cache.put(url,r.clone())}catch{}
- return r
+ try{
+  cache=await caches.open('kol-public-zipformer-v1')
+  const hit=await cache.match(url)
+  if(hit){
+   try{return await verified(hit,path)}
+   catch{await cache.delete(url)}
+  }
+ }catch{}
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const res=await fetch(url+(attempt?'?download=true':''),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)})
+   if(res.status===401||res.status===403||res.status===429)break
+   const bytes=await verified(res,path)
+   if(cache)try{await cache.put(url,new Response(bytes))}catch{}
+   return bytes
+  }catch{}
+ }
+ throw Error('לא התקבל קובץ מודל תקין ('+path.split('/').pop()+'). בדקו את הגישה ל־Hugging Face.')
 }
 export async function loadZip(progress){
  const ort=await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.wasm.min.mjs')
@@ -48,11 +78,11 @@ export async function loadZip(progress){
  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/'
  const model=async name=>{
   const file=await resource('sherpa-onnx/'+name+'.int8.onnx')
-  return ort.InferenceSession.create(await file.arrayBuffer(),{executionProviders:['wasm']})
+  return ort.InferenceSession.create(file,{executionProviders:['wasm']})
  }
  progress(0)
  const [cfg,dictionary,encoder,decoder,joiner]=await Promise.all([
-  resource('onnx/config.json').then(r=>r.json()),resource('sherpa-onnx/tokens.txt').then(r=>r.text()),model('encoder'),model('decoder'),model('joiner')])
+  resource('onnx/config.json').then(r=>JSON.parse(new TextDecoder().decode(r))),resource('sherpa-onnx/tokens.txt').then(r=>new TextDecoder().decode(r)),model('encoder'),model('decoder'),model('joiner')])
  progress(100)
  const tokens=[]
  for(const line of dictionary.trim().split('\n')){const i=line.lastIndexOf(' ');tokens[Number(line.slice(i+1))]=line.slice(0,i)}

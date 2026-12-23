@@ -112,3 +112,32 @@ async function audioTests(){
  console.log('Audio boundaries, sample continuity, resume, cancellation and ranged reads passed')
 }
 audioTests().catch(e=>{console.error(e);process.exitCode=1})
+
+// Exercise cache recovery with a tiny stand-in. No network access or live model downloads.
+async function cacheRecovery(){
+ const vm=require('node:vm'),fs=require('node:fs')
+ const {createHash,webcrypto}=require('node:crypto')
+ const hash=data=>createHash('sha256').update(data).digest()
+ const valid=Buffer.from([8,7,18,2,4,6]),damaged=Buffer.from([8,7,18,2,4,5])
+ const key='https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-onnx/resolve/main/onnx/test.onnx'
+ const entries=new Map([[key,damaged],['keep',valid]])
+ const cache={match:async k=>entries.has(k)?new Response(entries.get(k)):undefined,
+  delete:async k=>entries.delete(k),put:async(k,r)=>entries.set(k,Buffer.from(await r.arrayBuffer()))}
+ let calls=0,reply=valid
+ const ctx=vm.createContext({self:{},crypto:webcrypto,Response,AbortSignal,postMessage:()=>{},
+  caches:{open:async name=>{assert.equal(name,'transformers-cache');return cache}},
+  fetch:async url=>{assert.equal(url,key+'?download=true');calls++;return new Response(reply)}})
+ vm.runInContext(fs.readFileSync(require.resolve('./recognition.js'),'utf8'),ctx)
+ ctx.expected=[valid.length,hash(hash(valid)).toString('hex')]
+ vm.runInContext("whisperWeights.ivrit={'test.onnx':expected}",ctx)
+ assert.equal(await ctx.repairWhisper('ivrit'),true)
+ assert.deepEqual(entries.get(key),valid)
+ assert.equal(await ctx.repairWhisper('ivrit'),false)
+ assert.equal(calls,1)
+ reply=damaged;entries.set(key,damaged)
+ await assert.rejects(ctx.repairWhisper('ivrit'))
+ assert.ok(!entries.has(key))
+ assert.equal(entries.get('keep'),valid)
+ console.log('Model cache recovery, same-length corruption and isolation passed')
+}
+cacheRecovery().catch(e=>{console.error(e);process.exitCode=1})
