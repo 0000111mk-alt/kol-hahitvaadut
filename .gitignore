@@ -1,0 +1,14 @@
+*.ogg
+*.opus
+*.mp3
+*.m4a
+*.wav
+*.webm
+*.mp4
+*.json
+*.txt
+*.srt
+*.vtt
+.env*
+node_modules/
+inputs/

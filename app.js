@@ -1,0 +1,335 @@
+'use strict'
+const $=id=>document.getElementById(id),{parse,stamp,suggest,norm,align,seeds,sources}=Engine
+const storeKey='kol-hahitvaadut:v1',audio=$('audio'),edit=$('edit')
+const demo=()=>({name:'דוגמה לתרגול הגהה',demo:true,dict:[],rows:[
+ {t:0,a:'אחרי התפילה למדנו מאמרי חסידס לקראת ההתוועדות.',b:'אחרי התפילה למדנו מאמרי חסידות לקראת ההתוועדות.'},
+ {t:12,a:'המשפיע פתח את הספר ליקוטי סיכס והצביע על השורה הראשונה.',b:'המשפיע פתח את הספר לקוטי שיחות והצביע על השורה הראשונה.'},
+ {t:26,a:'ביידיש אמרו דוס הייסט, וכאן עצרו להסביר.',b:'ביידיש אמרו דאָס הייסט, וכאן עצרו להסביר.'},
+ {t:39,a:'[לא ברור]'},
+ {t:54,a:'קובעים זמן בכל יום ללימוד פנימיוס התוירה.'},
+ {t:69,a:'בשבוע הבא ניפגש שוב ונמשיך ללמוד.'}
+],alt:'דוגמה ב׳'})
+let job=null,recording=null,sourceLines=[],index=0,visible=[],hits=[],lastUrl='',cached=null
+const say=s=>$('info').textContent=s
+function checked(data){
+ if(!data||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>30000||!Array.isArray(data.dict)||data.dict.length>500||data.dict.some(v=>!Array.isArray(v)||v.length!==2||v.some(s=>typeof s!=='string'||s.length>80))||data.rows.some((r,i)=>!r||!Number.isFinite(r.t)||r.t<0||r.t>3599999||i&&r.t<data.rows[i-1].t||typeof r.a!=='string'||['b','text','second'].some(k=>r[k]!=null&&typeof r[k]!=='string')))throw Error('קובץ הפרויקט אינו תקין.')
+ return data
+}
+let doc=demo()
+try{const saved=localStorage.getItem(storeKey);if(saved)doc=checked(JSON.parse(saved))}catch{say('השמירה בדפדפן אינה זמינה. יש לייצא גיבוי.')}
+index=Number.isInteger(doc.at)&&doc.rows[doc.at]?doc.at:0
+function save(){
+ doc.at=index
+ try{localStorage.setItem(storeKey,JSON.stringify(doc));$('status').textContent='נשמר בדפדפן הזה'}catch{$('status').textContent='אין מקום לשמירה · ייצאו גיבוי עכשיו'}
+}
+function node(tag,content,cls){
+ const el=document.createElement(tag);el.textContent=content||'';if(cls)el.className=cls;return el
+}
+function button(label,action,cls){let el=node('button',label,cls);el.type='button';el.onclick=action;return el}
+const current=()=>doc.rows[index],body=r=>r.text??r.a,gap=r=>/לא ברור|לא פוענח|שמע חלש|חזרה חשודה|אין תמלול|פענוח חלקי|◇/.test(body(r)),different=r=>[r.b,r.second].some(v=>v!=null&&norm(v)!==norm(r.a))
+function describe(r){return r.ok?'אושר':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
+function list(){
+ const f=$('filter').value,q=norm($('search').value),host=$('list')
+ visible=[];let ok=0
+ host.replaceChildren()
+ for(const [i,r] of doc.rows.entries()){
+  if(r.ok)ok++
+  if(q&&!norm([body(r),r.a,r.b||'',r.second||''].join(' ')).includes(q))continue
+  if(f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!suggest(body(r),doc.dict).length)continue
+  const btn=button('',()=>select(i,true),'item'+(index===i?' selected':''))
+  visible.push(i);btn.id='row'+i
+  btn.append(node('time',stamp(r.t)),node('strong',describe(r),r.ok?'done':''),node('p',body(r).slice(0,170)))
+  host.append(btn)
+ }
+ if(!visible.length)host.append(node('p','אין קטעים שמתאימים לסינון'))
+ $('approval').max=doc.rows.length;$('approval').value=ok
+ $('counter').textContent=ok+' מתוך '+doc.rows.length+' אושרו'
+}
+function variant(label,s,original){
+ const btn=button('',()=>{edit.value=s;change()},'version')
+ btn.append(node('b',label))
+ const known=new Set(original.split(/\s+/).map(norm))
+ for(const w of s.split(/(\s+)/))btn.append(!known.has(norm(w))&&w.trim()?node('mark',w):document.createTextNode(w))
+ $('variants').append(btn)
+}
+function proposals(){
+ const r=current(),host=$('ideas'),h=$('hits');host.replaceChildren();h.replaceChildren()
+ hits=suggest(body(r),doc.dict)
+ for(const a of hits)host.append(button(a.from+' ← '+a.to,()=>{
+  edit.setRangeText(a.to,a.start,a.start+a.from.length,'select');change();edit.focus()
+ }))
+ if(!hits.length)host.textContent='לא נמצאו הצעות. אפשר להוסיף ביטוי במילון.'
+ if(sourceLines.length)for(const [raw] of sources(body(r),sourceLines))h.append(node('p',raw))
+ if(!h.childElementCount)h.textContent=sourceLines.length?'לא נמצא רצף תואם של שלוש מילים.':'אפשר לחפש ביטויים בתוך מקורות מהמחשב. ההתאמות משמשות לעיון בלבד.'
+ $('state').textContent=describe(r);$('state').className=r.ok?'ok':''
+ $('approve').textContent=r.ok?'ביטול אישור':'אישור והמשך ✓'
+}
+function render(){
+ const r=current();$('title').textContent=doc.name
+ $('where').textContent='קטע '+(index+1)+'  ·  '+stamp(r.t)
+ $('variants').replaceChildren()
+ variant(doc.demo?'דוגמה א׳':'תמליל מקור',r.a,r.b||r.second||r.a)
+ if(r.b!=null)variant(doc.alt||'נוסח נוסף',r.b||'[אין קטע מקביל]',r.a)
+ if(r.second)variant('בדיקה מקומית נוספת',r.second,r.a)
+ edit.value=body(r);proposals();list()
+ const row=$('row'+index)
+ if(row){const l=$('list');l.scrollTop+=row.getBoundingClientRect().top-l.getBoundingClientRect().top-l.clientHeight/3}
+ $('prev').disabled=!visible.some(i=>i<index);$('next').disabled=!visible.some(i=>i>index)
+}
+function select(i,scroll=false){
+ if(!doc.rows[i])return
+ audio.pause();limit=null;index=i
+ if(recording&&isFinite(audio.duration))audio.currentTime=Math.min(current().t,audio.duration)
+ render();save()
+ if(scroll&&innerWidth<781)document.querySelector('.desk').scrollIntoView()
+}
+function change(){
+ const r=current();r.text=edit.value;r.ok=false;proposals();save()
+ const item=$('row'+index)
+ if(item){item.querySelector('p').textContent=r.text.slice(0,170);let b=item.querySelector('strong');b.textContent=describe(r);b.className=''}
+ const ok=doc.rows.filter(x=>x.ok).length;$('approval').value=ok;$('counter').textContent=ok+' מתוך '+doc.rows.length+' אושרו'
+}
+edit.oninput=change
+$('prev').onclick=()=>select(visible.findLast(i=>i<index))
+$('next').onclick=()=>select(visible.find(i=>i>index))
+$('reset').onclick=()=>{if(confirm('לחזור לנוסח המקורי של הקטע הנוכחי?')){delete current().text;current().ok=false;save();render()}}
+$('approve').onclick=()=>{
+ if(!edit.value.trim())return say('הקטע ריק. אפשר לציין [לא ברור].')
+ let r=current();r.ok=!r.ok
+ if(r.ok){let next=visible.find(i=>i>index&&!doc.rows[i].ok)??visible.find(i=>!doc.rows[i].ok);if(next!=null)return select(next)}
+ render();save()
+}
+function filter(){
+ list();if(visible.length&&!visible.includes(index))select(visible[0]);else render()
+}
+$('filter').onchange=filter
+let debounce
+$('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(filter,180)}
+function resetFilter(){ $('filter').value='all';$('search').value='' }
+function replace(d,detach=true){
+ if(detach&&recording){audio.pause();audio.removeAttribute('src');audio.load();URL.revokeObjectURL(lastUrl);recording=null;cached=null;$('audioName').textContent='לא נבחרה הקלטה';controls(false);draw()}
+ doc=d;index=0;sourceLines=[];resetFilter();render();save()
+}
+function protect(){return !job&&(doc.demo&&!doc.rows.some(r=>r.ok||r.text!=null)||confirm('החלפת העבודה הפעילה תסיר אותה מהשמירה בדפדפן. להמשיך לאחר שגיביתם אותה?'))}
+function show(id){
+ if(id==='dictionary')pairs()
+ if(id==='recognize'){
+  $('chosen').textContent=recording?recording.name:'טרם נבחר קובץ'
+  $('resume').disabled=!recording||!doc.pending
+  $('recheck').disabled=!recording||doc.demo
+ }
+ $(id).showModal()
+}
+for(const d of document.querySelectorAll('dialog'))d.prepend(button('×',()=>d.close(),'close'))
+for(const b of document.querySelectorAll('[data-show]'))b.onclick=()=>show(b.dataset.show)
+$('clear').onclick=()=>{if(!job&&confirm('למחוק את העבודה והמילון האישי מהדפדפן? קובצי הגיבוי במחשב יישארו.')){replace(demo());localStorage.removeItem(storeKey);$('help').close();location.reload()}}
+$('demo').onclick=()=>{if(protect()){replace(demo());$('open').close();say('דוגמה מלאכותית לתרגול. אין הקלטה מצורפת.')}}
+function read(kind){
+ if(job)return say('עצרו את התמלול לפני החלפת קבצים.')
+ let el=$('textfile');el.value=''
+ el.onchange=async()=>{
+  const file=el.files[0];if(!file)return
+  try{
+   if(file.size>8e6)throw Error('קובצי טקסט מוגבלים ל־8 מ״ב.')
+   let s=await file.text()
+   if(kind==='sources'){
+    sourceLines=s.split(/\r?\n/).filter(Boolean).map(l=>[l,' '+l.split(/\s+/).map(norm).filter(Boolean).join(' ')+' ']);proposals();say('נטענו '+sourceLines.length+' שורות לחיפוש.');return
+   }
+   if(kind==='compare'){
+    const other=parse(s)
+    if(doc.alt&&!confirm('להחליף את נוסח ההשוואה הקיים?'))return
+    const v=align(doc.rows,other);doc.rows.forEach((r,i)=>r.b=v[i]);doc.alt=file.name
+    save();render();say('ההשוואה מבוססת על זמני תחילת הקטעים. בדקו שהגרסאות מסונכרנות.');return
+   }
+   let d=file.name.endsWith('.json')?checked(JSON.parse(s)):{name:file.name,rows:parse(s),dict:doc.dict}
+   if(protect()){replace(checked(d));$('open').close();say('הטקסט נטען. אפשר לחבר את ההקלטה המתאימה.')}
+  }catch(e){alert('לא ניתן לפתוח את הקובץ. '+e.message)}
+ };el.click()
+}
+$('load').onclick=()=>read('load');$('source').onclick=()=>read('sources');$('compare').onclick=()=>read('compare')
+function pairs(){
+ const host=$('pairs');host.replaceChildren()
+ for(let [i,[a,b]] of [...doc.dict,...seeds].entries()){
+  const row=node('div','','flex');row.append(node('span',a+' ← '+b,'grow'))
+  if(i<doc.dict.length)row.append(button('הסרה',()=>{doc.dict.splice(i,1);pairs();proposals();save()}))
+  host.append(row)
+ }
+}
+$('pair').onsubmit=e=>{
+ e.preventDefault();let a=$('from').value.trim(),b=$('to').value.trim()
+ if(!a||!b||a===b||doc.dict.length>=500||a.split(/\s+/).length>5)return alert('נדרש זוג שונה של ביטויים. עד חמש מילים במקור ועד 500 רשומות.')
+ doc.dict=doc.dict.filter(([k])=>k!==a);doc.dict.unshift([a,b]);e.target.reset();pairs();proposals();save()
+}
+function download(ext,data){
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([ext==='json'?'':'\ufeff',data],{type:'text/plain;charset=utf-8'}))
+ a.download='kol-'+new Date().toISOString().slice(0,10)+'.'+ext;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
+}
+function end(i){return doc.rows[i+1]?.t===doc.rows[i].t?doc.rows[i].t+1:doc.rows[i+1]?.t??(Number.isFinite(audio.duration)&&audio.duration>doc.rows[i].t?audio.duration:doc.rows[i].t+28)}
+$('project').onclick=()=>download('json',JSON.stringify(doc))
+$('txt').onclick=()=>download('txt',doc.rows.map(r=>'['+stamp(r.t)+'] '+body(r)).join('\n\n'))
+$('srt').onclick=()=>download('srt',doc.rows.map((r,i)=>(i+1)+'\n'+stamp(r.t)+',000 --> '+stamp(end(i))+',000\n'+body(r).replace(/\n+/g,' ')).join('\n\n'))
+
+// Playback is independent of inference. No audio is sent to a remote recognizer.
+let limit=null
+function controls(on){for(const id of ['play','slider','back','hear'])$(id).disabled=!on}
+function draw(){
+ let el=$('wave'),ctx=el.getContext('2d'),w=el.width=Math.floor(el.clientWidth*2),h=el.height=94
+ let portion=audio.currentTime/(audio.duration||Infinity)
+ ctx.fillStyle='#48736e';ctx.fillRect(0,45,w,4);ctx.fillStyle='#98e7c8'
+ ctx.fillRect(0,45,w*portion,4);ctx.fillRect(w*portion,0,3,h)
+ if(doc&&!doc.demo&&Number.isFinite(audio.duration))for(const r of doc.rows){
+  const x=w*r.t/audio.duration
+  ctx.fillStyle=r.ok?'#8fe8bb':'#81a59e';ctx.fillRect(x,34,2,26)
+ }
+}
+function tick(){
+ $('slider').value=audio.currentTime
+ $('clock').textContent=stamp(audio.currentTime)+(isFinite(audio.duration)?' / '+stamp(audio.duration):'')
+ draw()
+ if(limit!=null&&audio.currentTime>=limit){
+  if($('loop').checked&&!audio.paused)audio.currentTime=current().t
+  else{audio.pause();limit=null}
+ }
+}
+audio.ontimeupdate=tick;audio.onplay=()=>$('play').textContent='Ⅱ';audio.onpause=()=>$('play').textContent='▶'
+audio.onloadedmetadata=()=>{
+ $('slider').max=audio.duration;controls(true);tick()
+ if(!doc.demo&&doc.rows.at(-1).t>audio.duration)say('הקלטה קצרה מהתמליל. בדקו את בחירת הקובץ.')
+}
+audio.onerror=()=>{if(audio.hasAttribute('src'))say('לא ניתן לנגן את הקובץ בדפדפן זה.')}
+async function play(){try{await audio.play()}catch{say('לא ניתן לנגן. בדקו את הקובץ.')}}
+$('play').onclick=()=>{limit=null;audio.paused?play():audio.pause()}
+$('back').onclick=()=>audio.currentTime=Math.max(0,audio.currentTime-5)
+$('slider').oninput=e=>{limit=null;audio.currentTime=+e.target.value}
+$('speed').onchange=e=>audio.playbackRate=parseFloat(e.target.value)
+$('hear').onclick=()=>{if(current().t>=audio.duration)return say('הקטע מחוץ להקלטה.');audio.currentTime=current().t;limit=end(index);play()}
+function choose(){if(!job){$('file').value='';$('file').click()}else say('עצרו את התמלול לפני החלפת ההקלטה.')}
+$('pick').onclick=$('connect').onclick=choose
+$('file').onchange=e=>{
+ let f=e.target.files[0];if(!f)return
+ cached=null;limit=null;recording=f
+ if(lastUrl)URL.revokeObjectURL(lastUrl)
+ audio.src=lastUrl=URL.createObjectURL(f);audio.playbackRate=parseFloat($('speed').value)
+ $('chosen').textContent=$('audioName').textContent=f.name
+ $('resume').disabled=!doc.pending;$('recheck').disabled=doc.demo
+ say(doc.demo?'הטקסט המוצג הוא דוגמה. בחרו תמלול חדש לעיבוד ההקלטה.':'הקלטה מחוברת. לחצו על שמיעת הקטע.')
+}
+document.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]'))return
+ if(e.altKey&&e.code==='Space'){e.preventDefault();$('play').click()}
+ if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();$('approve').click()}
+})
+window.addEventListener('resize',draw)
+
+async function* samples(f,active){
+ const prefix=new TextDecoder().decode(await f.slice(0,128).arrayBuffer())
+ if(prefix.startsWith('OggS')&&prefix.includes('OpusHead')){
+  if(!window['ogg-opus-decoder'])await new Promise((resolve,reject)=>{
+   const script=document.createElement('script')
+   script.src='https://cdn.jsdelivr.net/npm/ogg-opus-decoder@1.7.3/dist/ogg-opus-decoder.min.js'
+   script.charset='utf-8';script.onload=resolve;script.onerror=()=>reject(Error('לא ניתן להוריד את מפענח Opus.'));document.head.append(script)
+  })
+  const decoder=new window['ogg-opus-decoder'].OggOpusDecoder({sampleRate:16000})
+  try{
+   await decoder.ready
+   for(let i=0;i<f.size&&active();i+=131072){
+    const part=await decoder.decode(new Uint8Array(await f.slice(i,i+131072).arrayBuffer()))
+    if(part.samplesDecoded)yield mono(part)
+   }
+   if(active()){const part=await decoder.flush();if(part.samplesDecoded)yield mono(part)}
+  }finally{decoder.free()}
+ }else{
+  if(f.size>160e6||audio.duration>3600)throw Error('להקלטות מעל שעה השתמשו ב־Ogg Opus. אפשר תמיד לייבא תמליל קיים.')
+  if(!cached){
+   const ac=new OfflineAudioContext(1,1,16000)
+   let raw=await ac.decodeAudioData(await f.arrayBuffer())
+   cached=mono({channelData:Array.from({length:raw.numberOfChannels},(_,i)=>raw.getChannelData(i)),sampleRate:raw.sampleRate})
+  }
+  yield cached
+ }
+}
+function mono({channelData:c,sampleRate}){
+ if(sampleRate!==16000)throw Error('קצב הדגימה אינו נתמך.')
+ if(c.length===1)return c[0]
+ const a=new Float32Array(c[0].length)
+ for(const channel of c)for(let i=0;i<a.length;i++)a[i]+=channel[i]/c.length
+ return a
+}
+async function* windows(f,from,until,active){
+ const rate=16000;let start=Math.round(from*rate),pos=0,n=0,block=new Float32Array(28*rate)
+ for await(const buf of samples(f,active)){
+  let offset=Math.max(0,start-pos),max=Math.min(buf.length,Math.round(until*rate)-pos)
+  while(offset<max&&active()){
+   let size=Math.min(block.length-n,max-offset)
+   block.set(buf.subarray(offset,offset+size),n);offset+=size;n+=size
+   if(n===block.length){yield block;n=0;block=new Float32Array(28*rate)}
+  }
+  pos+=buf.length;if(pos>=until*rate)break
+ }
+ if(n&&active())yield block.slice(0,n)
+}
+function identify(f){return [f.name,f.size,f.lastModified].join('|')}
+function stop(){
+ if(!job)return
+ job.cancel=true;job.reject?.(Error('נעצר'));job.worker.terminate();$('stop').disabled=true
+}
+$('stop').onclick=stop
+function infer(j,pcm,model,language){
+ return new Promise((resolve,reject)=>{
+  j.reject=reject
+  j.worker.onmessage=({data:d})=>{
+   if('progress' in d){say('הורדת המודל · '+d.name+' · '+d.progress+'%');return}
+   if(d.error)reject(Error(d.error));else resolve(d.text)
+  }
+  j.worker.onerror=()=>reject(Error('לא ניתן לטעון את מנוע הדפדפן.'))
+  j.worker.postMessage({pcm,model,language},[pcm.buffer])
+ })
+}
+async function recognize(mode){
+ if(job)return alert('התמלול כבר פועל. אפשר לעצור אותו בסרגל הנגן.')
+ if(!recording)return alert('בחרו הקלטה תחילה.')
+ if(location.protocol==='file:' && !window.bundledWorker)return alert('לתמלול מקומי יש לפתוח את גרסת האתר ב־GitHub Pages.')
+ const f=recording,one=mode==='recheck',trial=mode==='trial',resume=mode==='resume'
+ const model=$('model').value,language=$('language').value
+ if(resume&&(doc.pending?.id!==identify(f)||doc.pending.model!==model||doc.pending.language!==language))return alert('להמשך דרושים הקובץ, המודל והשפה המקוריים.')
+ if(!one&&!resume&&!trial&&!protect())return
+ if(one&&current().second&&!confirm('להחליף את הפענוח הנוסף של הקטע?'))return
+ if(model==='ivrit'&&language!=='he')return alert('מודל ivrit.ai מיועד לעברית. ליידיש בחרו Tiny או Base.')
+ const at=index,r=current()
+ let t=one?r.t:resume?doc.pending.next:0,until=one?end(at):trial?28:Infinity
+ $('recognize').close()
+ const j=job={worker:new Worker(window.bundledWorker||'recognition.js'),cancel:false}
+ $('running').hidden=false;$('stop').disabled=false;$('progress').value=0
+ let begun=resume,any=false,alternatives=[]
+ try{
+  say('הכנת שמע מקומי וטעינת המנוע…')
+  for await(const pcm of windows(f,t,until,()=>!j.cancel)){
+   if(j.cancel)break
+   const length=pcm.length/16000
+   say('בתמלול · '+stamp(t)+' · '+model)
+   const text=(await infer(j,pcm,model,language))||'[לא פוענח]'
+   any=true
+   if(trial){say('בדיקת פתיחה · '+text);return}
+   if(one){alternatives.push(text);t+=length;continue}
+   const line={t,a:text}
+   if(!begun){replace({name:f.name,rows:[line],dict:doc.dict},false);begun=true}
+   else doc.rows.push(line)
+   t+=length
+   doc.pending={id:identify(f),next:t,model,language}
+   $('progress').value=Math.min(1,t/(audio.duration||Infinity))
+   save();list();draw()
+  }
+  if(j.cancel)return
+  if(!any&&!resume)throw Error('לא נמצא שמע בטווח שנבחר.')
+  if(one){r.second=alternatives.join(' ');r.ok=false;index=at}
+  else delete doc.pending
+  say(one?'נוסף פענוח נפרד להשוואה.':'התמלול הסתיים. מומלץ לייצא גיבוי ולהתחיל בהגהה.')
+ }catch(e){if(!j.cancel)say('התמלול הופסק. בדקו את החיבור בעת הורדת המודל ואת סוג הקובץ. '+e.message)}
+ finally{
+  if(j.cancel)say('הפעולה נעצרה. קטעים שהושלמו נשמרו בעבודה הפעילה.')
+  j.worker.terminate();job=null;$('running').hidden=true;render();save()
+ }
+}
+for(const id of ['start','trial','resume','recheck'])$(id).onclick=()=>recognize(id)
+controls(false);render();draw()
+if(doc.demo)say('תרגול עם טקסט לדוגמה · לבדיקת הקלטה בחרו ״תמלול חדש״.')

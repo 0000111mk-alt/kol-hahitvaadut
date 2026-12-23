@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>קול ההתוועדות · תמלול והגהה</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="wrap flex"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><b class="brand">קול ההתוועדות</b><span class="tag">גרסת ניסיון</span><span class="grow"></span><button data-show="dictionary">מילון</button><button data-show="help">הדרכה</button><button class="primary" data-show="downloadMenu">ייצוא ↓</button></div></header>
+<main class="wrap">
+<div class="flex heading"><div class="grow"><small id="status">עבודה מקומית בדפדפן</small><h1 id="title"></h1></div>
+<button data-show="open">פתיחת תמליל</button><button id="connect">בחירת הקלטה</button><button class="primary" data-show="recognize">תמלול חדש ＋</button></div>
+<section class="player"><div class="flex audiohead"><strong id="audioName">לא נבחרה הקלטה</strong><span class="grow"></span><span id="clock" dir="ltr">00:00:00</span></div>
+<div class="flex strip"><button id="play" aria-label="ניגון או השהיה" disabled>▶</button><button id="back" aria-label="חזרה בחמש שניות" dir="ltr" disabled>−5</button>
+<div class="track grow"><canvas id="wave"></canvas><input id="slider" type="range" min="0" max="100" step=".05" value="0" disabled aria-label="דילוג בהקלטה"></div>
+<select id="speed" dir="ltr" aria-label="מהירות ניגון"><option>0.65×</option><option>0.8×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option></select>
+<label><input type="checkbox" id="loop"> לולאה</label></div>
+<div id="info" role="status"></div><div class="flex" id="running" hidden><progress id="progress"></progress><button id="stop">עצירה ושמירת ההתקדמות</button></div>
+<audio id="audio"></audio></section>
+<div class="layout">
+<aside><div class="sidehead"><div class="flex"><h2 class="grow">קטעי התמליל</h2><span id="counter"></span></div><div class="flex"><input id="search" placeholder="חיפוש בטקסט" type="search" aria-label="חיפוש בטקסט"><select id="filter" aria-label="סינון קטעים"><option value="all">הכול</option><option value="todo">טרם אושרו</option><option value="diff">מחלוקות</option><option value="gap">חוסרים</option><option value="ideas">הצעות</option><option value="ok">אושרו</option></select></div><progress id="approval"></progress></div><div id="list"></div></aside>
+<section class="desk">
+<div class="flex"><b id="where" class="grow"></b><button id="prev">→ הקודם</button><button id="next">הבא ←</button></div>
+<div class="flex block"><h2 class="grow">השוואת נוסחים</h2><button id="compare">הוספת נוסח להשוואה</button></div><div id="variants"></div>
+<div class="flex block"><h2 class="grow">נוסח ערוך</h2><button id="hear">שמיעת הקטע ◁</button></div>
+<textarea id="edit" rows="4" aria-label="נוסח ערוך"></textarea>
+<div class="flex"><span id="state" class="grow"></span><button id="reset">חזרה למקור</button><button class="primary" id="approve">אישור והמשך ✓</button></div>
+<div class="block"><h2>הצעות מהמילון</h2><div id="ideas"></div></div>
+<div class="block"><div class="flex"><h2 class="grow">מקורות מקומיים</h2><button id="source">בחירת קובץ מקורות</button></div><div id="hits"></div></div>
+</section></div>
+<footer>העבודה נשארת בדפדפן הזה. לגיבוי מלא של הטקסט והעריכות מומלץ לייצא קובץ פרויקט. השמע נשמר אצלכם בנפרד.</footer></main>
+<input hidden id="file" type="file" accept="audio/*,.ogg,.opus"><input hidden id="textfile" type="file" accept=".txt,.json">
+<dialog id="open"><h2>פתיחת עבודה</h2><p>אפשר לפתוח פרויקט JSON או תמליל TXT עם חותמות זמן. קטע חדש מתחיל בשורה עם <bdi>[00:00:00]</bdi>.</p><button id="load" class="primary">בחירת קובץ</button> <button id="demo">פתיחת הדוגמה</button><p>פתיחת עבודה אחרת מחליפה את העבודה הפעילה. לפני כן כדאי לייצא גיבוי.</p></dialog>
+<dialog id="downloadMenu"><h2>ייצוא למחשב</h2><p>קובץ הפרויקט כולל את הנוסחים, המילון האישי וסימוני האישור. ההקלטה וקובץ המקורות אינם נכללים בו.</p><button class="primary" id="project">גיבוי פרויקט JSON</button> <button id="txt">תמליל TXT</button> <button id="srt">כתוביות SRT</button></dialog>
+<dialog id="dictionary"><h2>מילון ההגייה</h2><p>הוסיפו זוג ביטויים. התוכנה תציע תיקונים גם לכתיב דומה, ותמתין לבחירה שלכם.</p><form id="pair" class="flex"><input id="from" required maxlength="80" placeholder="כפי שתומלל"><input id="to" required maxlength="80" placeholder="הנוסח הרצוי"><button class="primary">הוספה</button></form><div id="pairs"></div></dialog>
+<dialog id="recognize"><h2>תמלול על המחשב</h2><p>בחרו הקלטה ואז הפעילו את המנוע. לשימוש ראשון נדרשת הורדה של ספריות ומודל מ־jsDelivr ומ־Hugging Face. השמע מעובד בדפדפן. אין צורך במפתח או בתשלום לשירות תמלול.</p><button id="pick">בחירת הקלטה</button><p id="chosen"></p>
+<label>מנוע <select id="model"><option value="tiny">Whisper Tiny · מהיר</option><option value="base">Whisper Base · גדול יותר</option><option value="ivrit">ivrit.ai Turbo · עברית, הורדה גדולה</option></select></label>
+<label>שפה <select id="language"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
+<p>מודל ivrit.ai מיועד לעברית ומצריך הורדה של כ־1.1 ג״ב. מומלץ להתחיל בבדיקה של 28 שניות. תמלול מלא מחליף את העבודה הנוכחית לאחר קבלת התוצאה הראשונה. אפשר לעצור בין קטעים ולהמשיך עם אותו קובץ. השאירו את הלשונית פתוחה בזמן הריצה.</p><div class="flex"><button id="trial">בדיקת פתיחה</button><button class="primary" id="start">התחלה מההתחלה</button><button id="resume">המשך תמלול</button><button id="recheck">השוואת הקטע הנבחר</button></div></dialog>
+<dialog id="help"><h2>איך מתחילים?</h2><ol><li>להקלטה חדשה בוחרים ״תמלול חדש״. למי שכבר יש תמליל, אפשר לפתוח אותו ולחבר את השמע בנפרד.</li><li>בוחרים קטע ומאזינים. אפשר להאט את הניגון או להפעיל לולאה. במצב השוואה, לחיצה על נוסח מעתיקה אותו לעורך.</li><li>תיקוני המילון מבוססים על דמיון בכתיב ובהגייה. לחצו על הצעה כדי להחיל אותה פעם אחת. לחיפוש מקור אפשר לצרף TXT עם שורה לכל מקור.</li><li>אשרו רק קטע שנבדק. גיבוי JSON שומר את התקדמות העבודה ומאפשר לפתוח אותה שוב גם במחשב אחר.</li></ol><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
+<script src="engine.js"></script><script src="app.js"></script></body></html>
