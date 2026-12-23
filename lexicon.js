@@ -70,6 +70,88 @@ function rank(records,words=false){
  }
  return [...map.values()].filter(x=>!words||x.files.size>=2).sort((x,y)=>y.speakers.size-x.speakers.size||y.files.size-x.files.size||y.n-x.n)
 }
-return {rank,differences,extract,terms}
+// Learn from raw, paired recognition only. Never feed edits, guesses or dictionary entries back as observations.
+const cache=new WeakMap()
+function evidence(rows){
+ const prev=cache.get(rows)
+ if(prev?.length===rows.length)return prev
+ const agree=new Map(),dispute=new Map()
+ const valid=w=>/^[א-ת]{5,24}$/.test(E.norm(w))&&E.key(w).length>=4
+ const sample=rows.slice(0,4).map(r=>E.norm(r.a).slice(0,240)).join('/')
+ for(const row of rows){
+  const a=row.a,b=row.b||row.second
+  if(!a||!b||/\[|◇|חזרה חשודה|אין תמלול|שמע חלש/.test(a+b))continue
+  const right=new Set(clean(b).map(E.norm))
+  for(const word of clean(a)){
+   const id=E.norm(word)
+   if(right.has(id)&&!agree.has(id)&&valid(word)&&agree.size<5000)agree.set(id,{word,t:row.t})
+  }
+  for(const [x,y] of differences(a,b)){
+   if(/\s/.test(x+y)||!valid(x)||!valid(y)||E.dist(E.key(x),E.key(y))>1)continue
+   const pair=[E.norm(x),E.norm(y)].sort().join('|')
+   if(dispute.size<2000&&!dispute.has(pair))dispute.set(pair,{x,y,t:row.t})
+  }
+ }
+ const result={agree,dispute,sample,length:rows.length}
+ cache.set(rows,result)
+ return result
+}
+function learn(records,decisions=[]){
+ const seen=new Set(),groups=new Map(),matches=new Map(),blocked=new Set(),protectedWords=new Set()
+ for(const d of decisions){
+  const x=E.norm(d.from),y=E.norm(d.to)
+  blocked.add([x,y].sort().join('|'))
+  blocked.add(d.id.split('|').sort().join('|'))
+  if(d.accept){protectedWords.add(x);protectedWords.add(y)}
+ }
+ const inputs=[]
+ for(const rec of records){
+  if(rec.state!=='done'||!rec.rows.length)continue
+  const ev=evidence(rec.rows)
+  if(!ev.sample||seen.has(ev.sample))continue
+  seen.add(ev.sample)
+  inputs.push({rec,ev})
+  for(const [pair,d] of ev.dispute){
+   if(blocked.has(pair))continue
+   if(!groups.has(pair))groups.set(pair,[])
+   groups.get(pair).push({rec,...d})
+   for(const word of pair.split('|'))if(!matches.has(word))matches.set(word,[])
+  }
+ }
+ for(const {rec,ev} of inputs)for(const [word,a] of ev.agree){
+  matches.get(word)?.push({rec,...a})
+ }
+ const result=new Map(),ambiguous=new Set()
+ for(const [pair,examples] of groups){
+  const [x,y]=pair.split('|'),left=matches.get(x),right=matches.get(y)
+  if((left.length>0)===(right.length>0))continue
+  const from=left.length?y:x
+  if(protectedWords.has(from))continue
+  const ids=new Set(examples.map(e=>e.rec.id))
+  const support=(left.length?left:right).filter(e=>!ids.has(e.rec.id))
+  if(support.length<2)continue
+  if(result.has(from)){ambiguous.add(from);continue}
+  const src=examples[0],to=support[0].word
+  const proof=[src,...support,...examples.slice(1)]
+  result.set(from,{id:from+'|'+E.norm(to),from:E.norm(src.x)===from?src.x:src.y,to,
+    n:proof.length,files:new Set(proof.map(e=>e.rec.id)),speakers:new Set(proof.map(e=>e.rec.speaker?.trim().toLowerCase()).filter(Boolean)),
+    examples:proof.map(e=>({id:e.rec.id,t:e.t,kind:e.word?'הסכמה':'מחלוקת'})),
+    kind:'הסכמה ב־'+support.length+' הקלטות נוספות'})
+ }
+ for(const key of ambiguous)result.delete(key)
+ return [...result.values()].sort((a,b)=>b.speakers.size-a.speakers.size||b.files.size-a.files.size)
+}
+function supplement(text,hits,learned){
+ if(!learned.size)return hits
+ const list=hits.slice()
+ for(const m of text.matchAll(/[א-ת\u0591-\u05bd׳״"']+/gu)){
+  const rule=learned.get(E.norm(m[0]))
+  if(!rule||list.some(x=>x.start<m.index+m[0].length&&m.index<x.start+x.from.length))continue
+  const raw=m[0].replace(/^['"׳״]+|['"׳״]+$/g,'')
+  list.push({from:raw,to:rule.to,start:m.index+m[0].indexOf(raw),learned:rule.kind})
+ }
+ return list.sort((a,b)=>a.start-b.start)
+}
+return {rank,differences,extract,terms,learn,supplement}
 })()
 if(typeof module!=='undefined')module.exports=Lexicon

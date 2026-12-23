@@ -19,7 +19,16 @@ const LibraryLab=(()=>{
  }
  function warning(){storageError=true;status('שגיאת אחסון בדפדפן')}
  function persist(r){return db('clips','put',r,r.id).catch(warning)}
- const sync=()=>{sharedTerms=[...decisions.values()].filter(r=>r.accept).map(r=>[r.from,r.to]);proposals()}
+ let learned=[]
+ function updateLearning(){
+  learned=Lexicon.learn(records.values(),decisions.values())
+  inferred=$('autoLearn').checked?new Map(learned.map(a=>[norm(a.from),a])):new Map()
+  $('learnCount').textContent=learned.length===1?'הצעה אחת שנלמדה מהאוסף':learned.length+' הצעות שנלמדו מהאוסף'
+  proposals()
+ }
+ $('autoLearn').onchange=()=>{try{localStorage.setItem('kol:auto',String($('autoLearn').checked))}catch{}updateLearning()}
+ try{$('autoLearn').checked=localStorage.getItem('kol:auto')!=='false'}catch{}
+ const sync=()=>{sharedTerms=[...decisions.values()].filter(r=>r.accept).map(r=>[r.from,r.to]);updateLearning()}
  function init(){
   return Promise.all([db('clips','getAll'),db('lexicon','getAll')]).then(([cs,ds])=>{
    for(let r of cs){if(r.state==='running')r.state='paused';records.set(r.id,r)}
@@ -57,7 +66,7 @@ const LibraryLab=(()=>{
    const note=r.kind==='local'&&!files.has(r.id)&&r.state!=='done'?' · בחרו מחדש את הקובץ להמשך':''
    label.append(node('small',[state[r.state],r.rows.length===1?'קטע אחד':r.rows.length+' קטעים',r.hits.length+' הצעות',r.error].filter(Boolean).join(' · ')+note))
    const speaker=node('input');speaker.value=r.speaker;speaker.placeholder='דובר לא ידוע';speaker.maxLength=70;speaker.disabled=batchActive;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
-   speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);lex()}
+   speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);updateLearning();lex()}
    row.append(label,speaker)
    if(r.rows.length&&!batchActive)row.append(button('לעורך',()=>openRecord(r)))
    if(r.kind!=='editor'&&r.rows.length&&!batchActive)row.append(button('איפוס',async()=>{
@@ -74,6 +83,7 @@ const LibraryLab=(()=>{
   for(const x of document.querySelectorAll('#lab .settings select,#addDrive,#addDir,#addMany,#fromEditor,#group,#cleanLab'))x.disabled=batchActive
  }
  function refresh(){
+  if(!batchActive)updateLearning()
   queue();lex()
   if(!batchActive)status(records.size+' באוסף · '+[...records.values()].filter(x=>x.state==='done').length+' הושלמו')
  }
@@ -85,7 +95,7 @@ const LibraryLab=(()=>{
  function lex(){
   const mode=$('lexView').value,s=norm($('lexSearch').value),host=$('lexList')
   const approved=mode==='accepted'||mode==='rejected'
-  let list=approved?[...decisions.values()].filter(d=>d.accept===(mode==='accepted')):Lexicon.rank(records.values(),mode==="words").filter(x=>!decisions.has(x.id)&&(mode!=='cross'||x.speakers.size>1))
+  let list=mode==="learned"?learned.map(a=>({...a})):approved?[...decisions.values()].filter(d=>d.accept===(mode==='accepted')):Lexicon.rank(records.values(),mode==="words").filter(x=>!decisions.has(x.id)&&(mode!=='cross'||x.speakers.size>1))
   if(s)list=list.filter(x=>norm(x.from+' '+x.to).includes(s))
   host.replaceChildren(node('p',list.length+' ביטויים בתצוגה · '+sharedTerms.length+' במילון המאושר'))
   for(const a of page($('lMore'),list,lPage,v=>{lPage=v;lex()})){
@@ -128,8 +138,8 @@ const LibraryLab=(()=>{
   for(const x of examples.slice(0,20)){
    const r=records.get(x.id),line=r.rows.find(y=>y.t===x.t)
    if(!line)continue
-   const title=node('p',r.name+' · '+(r.speaker||'ללא שם דובר')+' · '+stamp(x.t))
-   host.append(title,node('p',line.a),node('p',line.ok&&line.text?line.text:line.b||line.second||''))
+   const title=node('p',(x.kind?x.kind+' · ':'')+r.name+' · '+(r.speaker||'ללא שם דובר')+' · '+stamp(x.t))
+   host.append(title,node('p',line.a),node('p',(x.kind==='הסכמה'||x.kind==='מחלוקת')?(line.b||line.second||''):line.ok&&line.text?line.text:line.b||line.second||''))
    if(r.kind!=='editor')host.append(button('ניגון הקטע',async()=>{
     stopClip();const token=seq
     try{
@@ -220,7 +230,7 @@ const LibraryLab=(()=>{
     pool.clear()
    }finally{
     if(r.state==='running')r.state='paused'
-    r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);await persist(r);queue();lex()
+    r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);await persist(r);if(!batchActive)updateLearning();queue();lex()
    }
   }
  }

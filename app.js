@@ -1,6 +1,8 @@
 'use strict'
 const $=id=>document.getElementById(id),{parse,stamp,suggest,norm,align,seeds,sources}=Engine
 let sharedTerms=[],batchActive=false,opusLoad
+let inferred=new Map()
+const allSuggestions=text=>Lexicon.supplement(text,suggest(text,allTerms()),inferred)
 const allTerms=()=>[...doc.dict,...sharedTerms]
 const storeKey='kol-hahitvaadut:v1',audio=$('audio'),edit=$('edit')
 const demo=()=>({name:'דוגמה לתרגול הגהה',demo:true,dict:[],rows:[
@@ -37,7 +39,7 @@ function list(){
  for(const [i,r] of doc.rows.entries()){
   if(r.ok)ok++
   if(q&&!norm([body(r),r.a,r.b||'',r.second||''].join(' ')).includes(q))continue
-  if(f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!suggest(body(r),allTerms()).length)continue
+  if(f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!allSuggestions(body(r)).length)continue
   const btn=button('',()=>select(i,true),'item'+(index===i?' selected':''))
   visible.push(i);btn.id='row'+i
   btn.append(node('time',stamp(r.t)),node('strong',describe(r),r.ok?'done':''),node('p',body(r).slice(0,170)))
@@ -56,8 +58,8 @@ function variant(label,s,original){
 }
 function proposals(){
  const r=current(),host=$('ideas'),h=$('hits');host.replaceChildren();h.replaceChildren()
- hits=suggest(body(r),allTerms())
- for(const a of hits)host.append(button(a.from+' ← '+a.to,()=>{
+ hits=allSuggestions(body(r))
+ for(const a of hits)host.append(button((a.learned?'מהאוסף · ':'')+a.from+' ← '+a.to,()=>{
   edit.setRangeText(a.to,a.start,a.start+a.from.length,'select');change();edit.focus()
  }))
  if(!hits.length)host.textContent='לא נמצאו הצעות. אפשר להוסיף ביטוי במילון.'
