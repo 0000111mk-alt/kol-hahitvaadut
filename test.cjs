@@ -128,6 +128,7 @@ async function cacheRecovery(){
   caches:{open:async name=>{assert.equal(name,'transformers-cache');return cache}},
   fetch:async url=>{assert.equal(url,key+'?download=true');calls++;return new Response(reply)}})
  vm.runInContext(fs.readFileSync(require.resolve('./recognition.js'),'utf8'),ctx)
+ assert.equal(vm.runInContext("Object.keys(whisperWeights).sort().join(',')",ctx),'base,ivrit,tiny,yit')
  ctx.expected=[valid.length,hash(hash(valid)).toString('hex')]
  vm.runInContext("whisperWeights.ivrit={'test.onnx':expected}",ctx)
  assert.equal(await ctx.repairWhisper('ivrit'),true)
@@ -138,6 +139,17 @@ async function cacheRecovery(){
  await assert.rejects(ctx.repairWhisper('ivrit'))
  assert.ok(!entries.has(key))
  assert.equal(entries.get('keep'),valid)
- console.log('Model cache recovery, same-length corruption and isolation passed')
+ const messages=[]
+ ctx.postMessage=message=>messages.push(message)
+ vm.runInContext("initialize=async()=>{throw Error('protobuf')};repairWhisper=async()=>true",ctx)
+ const pcm=new Float32Array([.012,-.012])
+ await ctx.self.onmessage({data:{model:'base',language:'yi',pcm}})
+ assert.equal(messages.at(-1).retry,true)
+ assert.equal(messages.at(-1).pcm,pcm)
+ assert.ok(Math.abs(pcm[0]-.012)<.00001)
+ await ctx.self.onmessage({data:{model:'base',language:'yi',pcm,retried:true}})
+ assert.ok(messages.at(-1).error.includes('7'))
+ assert.equal(messages.filter(m=>m.retry).length,1)
+ console.log('Model cache recovery, same-length corruption, isolation and one worker retry passed')
 }
 cacheRecovery().catch(e=>{console.error(e);process.exitCode=1})

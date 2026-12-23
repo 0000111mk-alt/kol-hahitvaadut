@@ -39,10 +39,19 @@ const LibraryLab=(()=>{
  const profiles={quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
  const settings=['primaryModel','otherModel','spoken']
  function configure(){
-  const [a,b]=settings.map(id=>$(id).value)
+  const a=$('primaryModel').value,other=$('otherModel')
+  for(const option of other.options){
+   const m=option.value
+   option.disabled=!!m&&(m===a||heavyModel(a)&&heavyModel(m))
+  }
+  if(other.selectedOptions[0]?.disabled)other.value=''
+  const b=other.value
   const heavy=[a,b].some(heavyModel)
-  const mismatch=languageFor(a)&&languageFor(b)&&languageFor(a)!==languageFor(b)
-  $('spoken').disabled=batchActive||!!(languageFor(a)&&(!b||languageFor(b)))
+  const mismatch=b&&(languageFor(a)||$('spoken').value)!==(languageFor(b)||$('spoken').value)
+  const fixed=!!(languageFor(a)&&(!b||languageFor(b)))
+  $('spoken').closest('label').hidden=fixed
+  $('spoken').disabled=batchActive||fixed
+  if(fixed&&!mismatch)$('spoken').value=languageFor(a)
   if(heavy)$('slots').value='1'
   $('slots').disabled=batchActive||heavy
   $('preset').disabled=batchActive
@@ -50,6 +59,7 @@ const LibraryLab=(()=>{
   if(heavy)note+=' · נדרשים כמה ג״ב בזיכרון'
   if(mismatch)note+=' · כל מנוע מפיק נוסח בשפה שלו'
   if(!b)note+=' · מנוע יחיד, ללא השוואה'
+  if(a==='yit'&&!b)note='תמלול ביידיש · '+note
   $('modeNote').textContent=note
  }
  $('preset').onchange=()=>{
@@ -155,7 +165,7 @@ const LibraryLab=(()=>{
     const toggle=button('•••',()=>{more.hidden=!more.hidden;toggle.setAttribute('aria-expanded',String(!more.hidden))},'bare dots')
     toggle.setAttribute('aria-label','פעולות נוספות עבור '+r.name);toggle.setAttribute('aria-expanded','false')
     top.append(toggle)
-    const speaker=node('input');speaker.value=r.speaker;speaker.placeholder='שם הדובר';speaker.maxLength=70;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
+    const speaker=node('input');speaker.autocomplete='off';speaker.value=r.speaker;speaker.placeholder='שם הדובר';speaker.maxLength=70;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
     speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);updateLearning();lex();detail[1]=r.speaker;meta.lastChild.textContent=detail.filter(Boolean).join(' · ')}
     more.append(speaker)
     if(r.kind!=='editor'&&r.rows.length)more.append(button('איפוס',async()=>{
@@ -170,7 +180,7 @@ const LibraryLab=(()=>{
    }
    if(r.notice)row.append(node('p',r.notice,'issue'))
    if(r.rows.at(-1)?.awaiting)row.append(node('small','הנוסח הראשון נשמר · ההשוואה טרם הושלמה','phase'))
-   if(!offline&&r.state==='error')row.append(node('p',r.error,'issue'))
+   if(!offline&&r.state==='error')row.append(node('p','בניסיון האחרון · '+r.error,'issue'))
    if(view&&r.state==='running'){
     view.element=node('small','','phase');updateClock(view)
     row.append(view.element)
@@ -321,7 +331,7 @@ const LibraryLab=(()=>{
   status('עוצר לאחר שמירת הקטעים שהושלמו…')
  }
  $('batchStop').onclick=halt
- const worker=()=>({worker:new Worker('recognition.js?v=8'),abort:new AbortController(),batch:true})
+ const worker=()=>({worker:new Worker('recognition.js?v=9'),abort:new AbortController(),batch:true})
  async function lane(todo,total){
   // One worker per model in a lane, reused across recordings.
   const pool=new Map()
@@ -410,6 +420,7 @@ const LibraryLab=(()=>{
  $('batchStart').onclick=async()=>{
   await ready
   if(batchActive||job)return status('כבר מתבצע תמלול. עצרו אותו לפני הפעלת האוסף.')
+  configure()
   const cfg={model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
   if(cfg.second===cfg.model)return status('בחרו שני מודלים שונים, או מנוע יחיד.')
   if(heavyModel(cfg.model)&&heavyModel(cfg.second))return status('כדי לחסוך בזיכרון בחרו רק מנוע גדול אחד לצד Zipformer, Base או Tiny.')

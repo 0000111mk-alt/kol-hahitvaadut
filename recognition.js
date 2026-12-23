@@ -31,6 +31,16 @@ async function initialize(model){
 // Validate large cached Whisper weights in 8 MiB blocks only after a parser error.
 // Each signature is SHA-256 over the ordered, binary SHA-256 block digests.
 const whisperWeights={
+ // Xenova/whisper-base 64da57285918e20ea79ea5c88eed7197933abaa8
+ base:{
+  'decoder_model_merged_quantized.onnx':[53707539,'b9f0d1fda4d69fdc5568b87bd4f6f6ffa66f16c8c2ec64de3dee62c4715fb439'],
+  'encoder_model_quantized.onnx':[23200850,'1df9e7e8d58ba3df2b58c6e9aa58df388bb0dfb783937d8f75ff9386fa0b4a99'],
+ },
+ // Xenova/whisper-tiny 5332fcc35e32a33b86612b9a57a89be7906102b1
+ tiny:{
+  'decoder_model_merged_quantized.onnx':[30727765,'9596e3d8b01a1afffa7566da8cd21551cd6a9fbd6747285f14524b78daa76351'],
+  'encoder_model_quantized.onnx':[10124910,'db11b7c64408d744d5168dae9e5e3536f2522ce5cf157527f360c5fd9f1e6c35'],
+ },
  ivrit:{
   'encoder_model_quantized.onnx':[644795356,'d411b5f22a6e1416d587379de17a4bd493920d6b4420ad2ea4adf3e5c0f20f0c'],
   'decoder_model_merged_quantized.onnx':[438115930,'fc743cea0161d89d8567d8f75e8d2715caaa87803eb3b1cd13e862ffa2b54bbc'],
@@ -73,20 +83,22 @@ async function repairWhisper(model){
  return repaired
 }
 const parseFailure=e=>/protobuf|ERROR_CODE:\s*7\b/i.test(String(e?.message||e))
-async function startModel(model){
- try{return await initialize(model)}
- catch(e){
-  if(!parseFailure(e)||!await repairWhisper(model))throw e
-  return initialize(model)
- }
-}
-self.onmessage=async({data:{pcm,model,language}})=>{
+self.onmessage=async({data:{pcm,model,language,retried}})=>{
  try{
   let energy=0,peak=0
   for(const x of pcm){energy+=x*x;peak=Math.max(peak,Math.abs(x))}
   if(!pcm.length||energy/pcm.length<1e-8||peak<.001){postMessage({text:'[שמע חלש או שקט]'});return}
+  if(!recognizer){
+   postMessage({stage:'load'})
+   try{recognizer=await initialize(model)}
+   catch(e){
+    if(retried||!parseFailure(e)||!await repairWhisper(model))throw e
+    // A rejected WASM initialization stays rejected for the lifetime of this worker.
+    postMessage({retry:true,pcm},[pcm.buffer])
+    return
+   }
+  }
   if(peak<.22){const gain=Math.min(12,.65/peak);for(let i=0;i<pcm.length;i++)pcm[i]*=gain}
-  if(!recognizer){postMessage({stage:'load'});recognizer=await startModel(model)}
   postMessage({stage:'decode'})
   let text=await recognizer(pcm,language)
   if(/(.{4,40}?)\1{3,}/u.test(text))text='[חזרה חשודה לבדיקה] '+text

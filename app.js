@@ -318,10 +318,19 @@ function stop(){
  job.cancel=true;job.reject?.(Error('נעצר'));job.worker.terminate();$('stop').disabled=true
 }
 $('stop').onclick=stop
-function infer(j,pcm,model,language){
+function infer(j,pcm,model,language,retried=false){
  return new Promise((resolve,reject)=>{
   j.reject=reject
   j.worker.onmessage=({data:d})=>{
+   if(d.retry){
+    if(retried||j.cancel||j.abort?.signal.aborted||!d.pcm?.length)return reject(Error('ההפעלה מחדש נעצרה.'))
+    j.worker.terminate()
+    try{
+     j.worker=new Worker(window.bundledWorker||'recognition.js?v=9')
+     resolve(infer(j,d.pcm,model,language,true))
+    }catch(e){reject(e)}
+    return
+   }
    if('progress' in d||d.stage){
     const phase=d.stage==='repair'?'מוריד מחדש רכיב פגום':d.stage==='decode'?'מתמלל':d.stage==='load'||d.progress>=100?'מכין את המנוע':'טוען רכיב של המנוע · '+d.progress+'%'
     const msg=phase+' · '+choiceNames[model]
@@ -332,7 +341,7 @@ function infer(j,pcm,model,language){
    if(d.error)reject(Error(choiceNames[model]+' · '+d.error));else resolve(d.text)
   }
   j.worker.onerror=()=>reject(Error(choiceNames[model]+' · לא ניתן לטעון את מנוע הדפדפן.'))
-  j.worker.postMessage({pcm,model,language},[pcm.buffer])
+  j.worker.postMessage({pcm,model,language,retried},[pcm.buffer])
  })
 }
 async function recognize(mode){
@@ -348,7 +357,7 @@ async function recognize(mode){
  const at=index,r=current()
  let t=one?r.t:resume?doc.pending.next:0,until=one?end(at):trial?28:Infinity
  $('recognize').close();revealEditor()
- const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=8'),cancel:false}
+ const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=9'),cancel:false}
  $('running').hidden=false;$('stop').disabled=false;$('progress').value=0
  let begun=resume,any=false,alternatives=[]
  try{
