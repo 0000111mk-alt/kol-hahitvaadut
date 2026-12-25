@@ -16,7 +16,7 @@ const demo=()=>({name:'דוגמה לתרגול הגהה',demo:true,dict:[],rows:
 let job=null,recording=null,sourceLines=[],index=0,visible=[],hits=[],lastUrl='',cached=null
 const say=s=>$('info').textContent=s
 function checked(data){
- if(!data||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>30000||!Array.isArray(data.dict)||data.dict.length>500||data.dict.some(v=>!Array.isArray(v)||v.length!==2||v.some(s=>typeof s!=='string'||s.length>80))||data.rows.some((r,i)=>!r||!Number.isFinite(r.t)||r.t<0||r.t>3599999||i&&r.t<data.rows[i-1].t||typeof r.a!=='string'||['b','text','second'].some(k=>r[k]!=null&&typeof r[k]!=='string')))throw Error('קובץ הפרויקט אינו תקין.')
+ if(!data||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>30000||!Array.isArray(data.dict)||data.dict.length>500||data.dict.some(v=>!Array.isArray(v)||v.length!==2||v.some(s=>typeof s!=='string'||s.length>80))||data.rows.some((r,i)=>!r||!Number.isFinite(r.t)||r.t<0||r.t>3599999||i&&r.t<data.rows[i-1].t||typeof r.a!=='string'||(r.advice!=null&&(!Array.isArray(r.advice)||r.advice.length>10||r.advice.some(x=>typeof x?.text!=='string'||typeof x.by!=='string'||x.text.length>4000)))||r.reason!=null&&typeof r.reason!=='string'||['b','text','second'].some(k=>r[k]!=null&&typeof r[k]!=='string')))throw Error('קובץ הפרויקט אינו תקין.')
  return data
 }
 let doc=demo()
@@ -36,7 +36,7 @@ function node(tag,content,cls){
 }
 function button(label,action,cls){let el=node('button',label,cls);el.type='button';el.onclick=action;return el}
 const current=()=>doc.rows[index],body=r=>r.text??r.a,gap=r=>/לא ברור|לא פוענח|שמע חלש|חזרה חשודה|אין תמלול|פענוח חלקי|◇/.test(body(r)),different=r=>[r.b,r.second].some(v=>v!=null&&norm(v)!==norm(r.a))
-function describe(r){return r.ok?'אושר':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
+function describe(r){return r.ok?'אושר':r.advice?.length?'הצעה לבדיקה':r.reason?'לבדיקה':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
 function list(){
  const f=$('filter').value,q=norm($('search').value),host=$('list')
  visible=[];let ok=0
@@ -44,7 +44,7 @@ function list(){
  for(const [i,r] of doc.rows.entries()){
   if(r.ok)ok++
   if(q&&!norm([body(r),r.a,r.b||'',r.second||''].join(' ')).includes(q))continue
-  if(f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!allSuggestions(body(r)).length)continue
+  if(f==='assisted'&&!r.advice?.length||f==='review'&&(r.ok||!Assist.reason(r))||f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!allSuggestions(body(r)).length)continue
   const btn=button('',()=>select(i,true),'item'+(index===i?' selected':''))
   visible.push(i);btn.id='row'+i
   btn.append(node('time',stamp(r.t)),node('strong',describe(r),r.ok?'done':''),node('p',body(r).slice(0,170)))
@@ -79,6 +79,8 @@ function render(){
  $('variants').replaceChildren()
  variant(doc.demo?'דוגמה א׳':Object.hasOwn(choiceNames,r.engine)?choiceNames[r.engine]:'תמליל מקור',r.a,r.b||r.second||r.a)
  if(r.b!=null)variant(doc.alt||'נוסח נוסף',r.b||'[אין קטע מקביל]',r.a)
+ if(r.reason)$('variants').append(node('small','סיבת הבדיקה · '+r.reason))
+ if(Array.isArray(r.advice))for(const x of r.advice)variant(x.by+' · הצעה',x.text,r.a)
  if(r.second)variant('בדיקה מקומית נוספת',r.second,r.a)
  edit.value=body(r);proposals();list()
  const row=$('row'+index)
@@ -298,10 +300,10 @@ function mono({channelData:c,sampleRate}){
  return a
 }
 const windows=AudioFlow.windows
-const heavyModel=m=>['ivrit','yit'].includes(m)
-const languageFor=m=>m==='zip'||m==='ivrit'?'he':m==='yit'?'yi':null
-const choiceNames={ivrit:'ivrit.ai',zip:'Zipformer',yit:'יידיש Turbo',base:'Base',tiny:'Tiny'}
-const downloadSize={ivrit:'1.1 ג״ב',zip:'73 מ״ב',yit:'760 מ״ב',base:'80 מ״ב',tiny:'42 מ״ב'}
+const heavyModel=m=>['ivrit','yit','ctfast','ctlarge','ctyi'].includes(m)
+const languageFor=m=>['ctlarge','ctfast','zip','ivrit'].includes(m)?'he':['ctyi','yit'].includes(m)?'yi':null
+const choiceNames={ctlarge:'Large · עברית',ctfast:'Turbo · מחשב',ctyi:'Turbo · יידיש',ivrit:'ivrit.ai',zip:'Zipformer',yit:'יידיש Turbo',base:'Base',tiny:'Tiny'}
+const downloadSize={ctlarge:'3.1 ג״ב',ctfast:'1.6 ג״ב',ctyi:'1.6 ג״ב',ivrit:'1.1 ג״ב',zip:'73 מ״ב',yit:'760 מ״ב',base:'80 מ״ב',tiny:'42 מ״ב'}
 const modelSize=m=>choiceNames[m]+' · כ־'+downloadSize[m]
 function lockLanguage(){
  const lang=languageFor($('model').value)
@@ -326,7 +328,7 @@ function infer(j,pcm,model,language,retried=false){
     if(retried||j.cancel||j.abort?.signal.aborted||!d.pcm?.length)return reject(Error('ההפעלה מחדש נעצרה.'))
     j.worker.terminate()
     try{
-     j.worker=new Worker(window.bundledWorker||'recognition.js?v=9')
+     j.worker=new Worker(window.bundledWorker||'recognition.js?v=10')
      resolve(infer(j,d.pcm,model,language,true))
     }catch(e){reject(e)}
     return
@@ -338,6 +340,7 @@ function infer(j,pcm,model,language,retried=false){
     else say(msg)
     return
    }
+   if(model==='zip')j.uncertain=d.count?{weak:d.weak,count:d.count}:null
    if(d.error)reject(Error(choiceNames[model]+' · '+d.error));else resolve(d.text)
   }
   j.worker.onerror=()=>reject(Error(choiceNames[model]+' · לא ניתן לטעון את מנוע הדפדפן.'))
@@ -357,7 +360,7 @@ async function recognize(mode){
  const at=index,r=current()
  let t=one?r.t:resume?doc.pending.next:0,until=one?end(at):trial?28:Infinity
  $('recognize').close();revealEditor()
- const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=9'),cancel:false}
+ const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=10'),cancel:false}
  $('running').hidden=false;$('stop').disabled=false;$('progress').value=0
  let begun=resume,any=false,alternatives=[]
  try{

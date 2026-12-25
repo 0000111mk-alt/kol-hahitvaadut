@@ -12,3 +12,6 @@
 .env*
 node_modules/
 inputs/
+
+__pycache__/
+*.pyc

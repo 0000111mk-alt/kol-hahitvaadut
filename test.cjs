@@ -153,3 +153,8 @@ async function cacheRecovery(){
  console.log('Model cache recovery, same-length corruption, isolation and one worker retry passed')
 }
 cacheRecovery().catch(e=>{console.error(e);process.exitCode=1})
+assert.equal(e.suggest('פרשס השבוע')[0].to,'פרשת השבוע')
+assert.equal(e.suggest('אחדוס ישראל')[0].to,'אחדות ישראל')
+assert.equal(e.suggest('ספירת העומר').length,0)
+assert.equal(e.suggest('דיבור ברור לגמרי').length,0)
+console.log('Domain pronunciation checks passed')

@@ -154,6 +154,9 @@ const AudioFlow=(()=>{
   let n=0
   for await(const b of decoded(f,start,Math.min(end,start+90),active)){chunks.push(b);n+=b.length}
   if(!n||!active())throw Error('אין שמע בטווח הקטע.')
+  return wav(chunks,n)
+ }
+ function wav(chunks,n){
   const bytes=new ArrayBuffer(n*2+44),v=new DataView(bytes)
   for(const [at,text] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let j=0;j<text.length;j++)v.setUint8(at+j,text.charCodeAt(j))
   for(const [i,num] of [[4,36+n*2],[16,16],[24,rate],[28,rate*2],[40,n*2]])v.setUint32(i,num,true)
@@ -162,6 +165,6 @@ const AudioFlow=(()=>{
   for(const b of chunks)for(const x of b){v.setInt16(p,Math.max(-32768,Math.min(32767,x*32768)),true);p+=2}
   return new Blob([bytes],{type:'audio/wav'})
  }
- return {windows,clip,divide,boundary,ranged,small}
+ return {wav,windows,clip,divide,boundary,ranged,small}
 })()
 if(typeof module!=='undefined')module.exports=AudioFlow

@@ -7,7 +7,7 @@ const modelNames={
 }
 async function initialize(model){
  if(model==='zip'){
-  const {loadZip}=await import('./hebrew.mjs?v=8')
+  const {loadZip}=await import('./hebrew.mjs?v=10')
   return loadZip(progress=>postMessage({name:'Zipformer',progress}))
  }
  if(!Object.hasOwn(modelNames,model))throw Error('מנוע לא מוכר')
@@ -100,8 +100,9 @@ self.onmessage=async({data:{pcm,model,language,retried}})=>{
   }
   if(peak<.22){const gain=Math.min(12,.65/peak);for(let i=0;i<pcm.length;i++)pcm[i]*=gain}
   postMessage({stage:'decode'})
-  let text=await recognizer(pcm,language)
+  const result=await recognizer(pcm,language)
+  let text=typeof result==='string'?result:result.text
   if(/(.{4,40}?)\1{3,}/u.test(text))text='[חזרה חשודה לבדיקה] '+text
-  postMessage({text})
+  postMessage({text,weak:result.weak,count:result.count})
  }catch(e){postMessage({error:parseFailure(e)?'לא ניתן לקרוא את קובץ המודל (קוד 7). נסו מנוע אחר.':String(e.message||e).slice(0,180)})}
 }

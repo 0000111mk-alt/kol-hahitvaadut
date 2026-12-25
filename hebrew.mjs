@@ -95,7 +95,7 @@ export async function loadZip(progress){
    feed[s.name]=new ort.Tensor(s.type,s.type==='int64'?new BigInt64Array(length):new Float32Array(length),s.shape)
   }
   const decode=async()=> (await decoder.run({y:new ort.Tensor('int64',BigInt64Array.from(seq.slice(-2),BigInt),[1,2])})).decoder_out
-  let context=await decode()
+  let context=await decode(),weak=0
   for(let pos=0;pos<fb.length/80;pos+=step){
    const data=new Float32Array(T*80).fill(-15.9424)
    data.set(fb.subarray(pos*80,(pos+T)*80))
@@ -108,9 +108,15 @@ export async function loadZip(progress){
     const {logit}=await joiner.run({encoder_out:row,decoder_out:context})
     let best=0
     for(let j=1;j<logit.data.length;j++)if(logit.data[j]>logit.data[best])best=j
-    if(best!==cfg.blank_id&&best!==cfg.unk_id){seq.push(best);context=await decode()}
+    if(best!==cfg.blank_id&&best!==cfg.unk_id){
+     // Near-ties between distinct emitted alternatives, excluding blank timing decisions.
+     let runner=-Infinity
+     for(let j=0;j<logit.data.length;j++)if(j!==best&&j!==cfg.blank_id&&j!==cfg.unk_id)runner=Math.max(runner,logit.data[j])
+     if(logit.data[best]-runner<1.1)weak++
+     seq.push(best);context=await decode()
+    }
    }
   }
-  return seq.slice(2).map(i=>tokens[i]).join('').replace(/▁/g,' ').trim()
+  return {weak,count:seq.length-2,text:seq.slice(2).map(i=>tokens[i]).join('').replace(/▁/g,' ').trim()}
  }
 }

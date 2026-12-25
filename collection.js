@@ -36,7 +36,7 @@ const LibraryLab=(()=>{
    sync()
   }).catch(warning)
  }
- const profiles={quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
+ const profiles={smart:['zip','ctlarge','he'],ctfast:['ctfast','','he'],ctlarge:['ctlarge','','he'],ctyi:['ctyi','','yi'],quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
  const settings=['primaryModel','otherModel','spoken']
  function configure(){
   const a=$('primaryModel').value,other=$('otherModel')
@@ -60,6 +60,7 @@ const LibraryLab=(()=>{
   if(mismatch)note+=' · כל מנוע מפיק נוסח בשפה שלו'
   if(!b)note+=' · מנוע יחיד, ללא השוואה'
   if(a==='yit'&&!b)note='תמלול ביידיש · '+note
+  if($('preset').value==='smart')note='Zipformer · כ־73 מ״ב. רק קטעים מסופקים ייבדקו ב־Large המקומי אם חובר. ההורדה הראשונה של Large היא כ־3.1 ג״ב.'
   $('modeNote').textContent=note
  }
  $('preset').onchange=()=>{
@@ -150,6 +151,7 @@ const LibraryLab=(()=>{
    const origin=r.kind==='editor'?'תמליל':r.kind==='drive'?'Google Drive':'מחשב'
    const duration=elapsed?stamp(elapsed):''
    const detail=[origin,r.speaker,r.rows.length?(r.rows.length===1?'קטע אחד':r.rows.length+' קטעים'):'',duration&&('תומללו '+duration),r.hits.length?r.hits.length+' הצעות':'']
+   if(r.settings?.smart&&r.rows.length)detail.push('ספקות '+r.rows.filter(x=>x.reason).length+' · נבדקו ב־Large '+r.rows.filter(x=>x.b!=null).length)
    if(!r.notice&&r.rows.length&&r.settings&&pending(r))detail.push([r.settings.model,r.settings.second].filter(Boolean).map(m=>choiceNames[m]).join(' + '))
    meta.append(name,node('small',detail.filter(Boolean).join(' · ')))
    top.append(icon,meta,badge)
@@ -331,7 +333,7 @@ const LibraryLab=(()=>{
   status('עוצר לאחר שמירת הקטעים שהושלמו…')
  }
  $('batchStop').onclick=halt
- const worker=()=>({worker:new Worker('recognition.js?v=9'),abort:new AbortController(),batch:true})
+ const worker=()=>({worker:new Worker('recognition.js?v=10'),abort:new AbortController(),batch:true})
  async function lane(todo,total){
   // One worker per model in a lane, reused across recordings.
   const pool=new Map()
@@ -343,32 +345,41 @@ const LibraryLab=(()=>{
    try{
     for(const [m,w] of pool)if(m!==cfg.model&&m!==cfg.second){w.worker.terminate();pool.delete(m)}
     let main=cfg.model,other=cfg.second
+    const smart=cfg.smart&&main==='zip'&&other==='ctlarge'
+    if(smart&&!Assist.connected()){other='';r.notice='Large לא מחובר · ספקות ימתינו בעורך'}
     const lang=m=>languageFor(m)||cfg.lang
     const f=await fileFor(r,get(main).abort.signal)
     if(cancelled)break
     let next=r.rows.at(-1)?.stop??r.rows.length*28
     const downgrade=(broken,working,err)=>{
+     if(smart&&broken==='zip')throw err
      if(cancelled||!working||lang(broken)!==lang(working))throw err
      pool.get(broken)?.worker.terminate();pool.delete(broken)
      r.notice='המשך במנוע יחיד · '+choiceNames[working]+'. '+String(err.message||err).slice(0,190)
      main=working;other=''
     }
-    const run=(model,pcm,number)=>{
+    const run=(model,pcm,number,line)=>{
      const w=get(model)
      w.report=msg=>phase(r,msg+' · קטע '+number)
      w.report('מכין קטע · '+choiceNames[model])
+     if(Assist.native(model)){
+      w.report('ממתין לתוצאה במחשב · '+choiceNames[model])
+      return Assist.send(model,AudioFlow.wav([pcm],pcm.length),w.abort.signal,line?.a||'')
+     }
      return infer(w,pcm,model,lang(model))
     }
     // The first result is durable before the comparison worker starts. Never re-run it on resume.
     async function compare(line,pcm){
      try{
-      line.b=await run(other,pcm,r.rows.length)
+      line.b=await run(other,pcm,r.rows.length,line)
+      if(other==='ctlarge')line.checkedLarge=true
       if(cancelled)return
      }catch(e){downgrade(other,main,e)}
      delete line.awaiting
      await persist(r)
     }
     const last=r.rows.at(-1)
+    if(last?.awaiting&&!other&&smart){delete last.awaiting;await persist(r)}
     if(last?.awaiting&&other){
      for await(const audio of windows(f,last.t,last.stop,()=>!cancelled,false)){
       if(cancelled)break
@@ -393,11 +404,13 @@ const LibraryLab=(()=>{
      }
      if(cancelled)break
      const line={t,stop,a:text||'[לא פוענח]',engine:main}
-     if(other)line.awaiting=true
+     if(main==='zip'&&get(main).uncertain)line.signal=get(main).uncertain
+     if(smart)line.reason=Assist.reason(line)
+     if(other&&(!smart||line.reason))line.awaiting=true
      r.rows.push(line);next=stop
      await persist(r)
      if(cancelled)break
-     if(other){
+     if(line.awaiting){
       queue()
       await compare(line,copy)
      }
@@ -421,11 +434,15 @@ const LibraryLab=(()=>{
   await ready
   if(batchActive||job)return status('כבר מתבצע תמלול. עצרו אותו לפני הפעלת האוסף.')
   configure()
-  const cfg={model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
+  const cfg={smart:$('preset').value==='smart',model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
   if(cfg.second===cfg.model)return status('בחרו שני מודלים שונים, או מנוע יחיד.')
   if(heavyModel(cfg.model)&&heavyModel(cfg.second))return status('כדי לחסוך בזיכרון בחרו רק מנוע גדול אחד לצד Zipformer, Base או Tiny.')
   const todo=[...records.values()].filter(r=>pending(r)&&!missing(r))
   if(!todo.length)return status('לא נותרו קבצים בתור. הוסיפו הקלטות או אפסו רשומה לעיבוד חוזר.')
+  if(!Assist.connected()&&todo.some(r=>{
+   const c=r.rows.length&&r.settings?r.settings:cfg
+   return !c.smart&&[c.model,c.second].some(Assist.native)
+  }))return status('חברו תחילה את מנוע המחשב או בחרו מסלול דפדפן.')
   for(const r of todo)if(!r.rows.length||!r.settings)r.settings={...cfg}
   const n=todo.length,heavy=todo.some(r=>[r.settings.model,r.settings.second].some(heavyModel))
   const limit=Math.min(n,heavy?1:+$('slots').value)
