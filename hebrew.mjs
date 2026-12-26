@@ -88,14 +88,22 @@ export async function loadZip(progress){
  for(const line of dictionary.trim().split('\n')){const i=line.lastIndexOf(' ');tokens[Number(line.slice(i+1))]=line.slice(0,i)}
  const {T,decode_chunk_len:step,states}=cfg
  const tensor=(v,dims)=>new ort.Tensor('float32',v,dims)
- return async pcm=>{
-  const fb=features(pcm),feed={},seq=[-1,0]
+ return async(pcm,language,width=1,hints=[])=>{
+  const vocabulary=buildVocabulary(hints)
+  width=[1,2,3,4].includes(width)?width:1
+  const fb=features(pcm),feed={}
   for(const s of states){
    const length=s.shape.reduce((x,y)=>x*y,1)
    feed[s.name]=new ort.Tensor(s.type,s.type==='int64'?new BigInt64Array(length):new Float32Array(length),s.shape)
   }
-  const decode=async()=> (await decoder.run({y:new ort.Tensor('int64',BigInt64Array.from(seq.slice(-2),BigInt),[1,2])})).decoder_out
-  let context=await decode(),weak=0
+  // Context-dependent decoder outputs can be reused across identical two-token histories.
+  const contexts=new Map()
+  async function decode(ids){
+   const pair=ids.slice(-2),key=pair.join(',')
+   if(!contexts.has(key))contexts.set(key,(await decoder.run({y:new ort.Tensor('int64',BigInt64Array.from(pair,BigInt),[1,2])})).decoder_out)
+   return contexts.get(key)
+  }
+  let beams=[{ids:[-1,0],times:[],key:'',score:0,term:'',bias:0}]
   for(let pos=0;pos<fb.length/80;pos+=step){
    const data=new Float32Array(T*80).fill(-15.9424)
    data.set(fb.subarray(pos*80,(pos+T)*80))
@@ -105,18 +113,102 @@ export async function loadZip(progress){
    const enc=res.encoder_out,dim=enc.dims.at(-1)
    for(let i=0;i<enc.dims[1]&&pos+i*4<fb.length/80;i++){
     const row=tensor(enc.data.subarray(i*dim,(i+1)*dim),[1,dim])
-    const {logit}=await joiner.run({encoder_out:row,decoder_out:context})
-    let best=0
-    for(let j=1;j<logit.data.length;j++)if(logit.data[j]>logit.data[best])best=j
-    if(best!==cfg.blank_id&&best!==cfg.unk_id){
-     // Near-ties between distinct emitted alternatives, excluding blank timing decisions.
-     let runner=-Infinity
-     for(let j=0;j<logit.data.length;j++)if(j!==best&&j!==cfg.blank_id&&j!==cfg.unk_id)runner=Math.max(runner,logit.data[j])
-     if(logit.data[best]-runner<1.1)weak++
-     seq.push(best);context=await decode()
+    if(width===1){
+     const best=beams[0],ctx=await decode(best.ids)
+     const {logit}=await joiner.run({encoder_out:row,decoder_out:ctx})
+     const v=logit.data
+     let id=0,runner=-Infinity,top=-Infinity
+     for(let j=0;j<v.length;j++){
+      if(v[j]>v[id])id=j
+      if(j===cfg.blank_id||j===cfg.unk_id)continue
+      if(v[j]>top){runner=top;top=v[j]}else if(v[j]>runner)runner=v[j]
+     }
+     if(id!==cfg.blank_id&&id!==cfg.unk_id){
+      best.ids.push(id)
+      best.times.push([Math.min(Math.round(pcm.length/16),10*(pos+i*4)),top-runner<1.1])
+     }
+     continue
     }
+    const merged=new Map(),cache=new Map()
+    for(const h of beams){
+     const ctx=await decode(h.ids)
+     if(!cache.has(ctx)){
+      const {logit}=await joiner.run({encoder_out:row,decoder_out:ctx})
+      cache.set(ctx,choices(logit.data,width,cfg.unk_id))
+     }
+     for(const {id,score,weak} of cache.get(ctx)){
+      const blank=id===cfg.blank_id||id===cfg.unk_id
+      const key=blank?h.key:h.key+','+id
+      const term=blank?h.term:(h.term+tokens[id]).split('▁').at(-1).slice(-30)
+      const bias=blank?h.bias:(vocabulary.get(term)||0)
+      // The boost is provisional until a word boundary. It cannot add a token outside the acoustic shortlist.
+      const previous=!blank&&tokens[id].includes('▁')&&h.bias===1.55?0:h.bias
+      const candidate={key,term,bias,score:h.score+score+bias-previous,ids:blank?h.ids:h.ids.concat(id),
+       times:blank?h.times:h.times.concat([[Math.min(Math.round(pcm.length/16),10*(pos+i*4)),weak]])}
+      const old=merged.get(key)
+      if(!old){merged.set(key,candidate);continue}
+      // Merge paths differing only in emission time. Retain alignment of the stronger path.
+      const winner=old.score>=candidate.score?old:candidate
+      winner.score+=Math.log1p(Math.exp(-Math.abs(old.score-candidate.score)))
+      merged.set(key,winner)
+     }
+    }
+    beams=Array.from(merged.values()).sort((a,b)=>b.score-a.score).slice(0,width)
    }
   }
-  return {weak,count:seq.length-2,text:seq.slice(2).map(i=>tokens[i]).join('').replace(/▁/g,' ').trim()}
+  const best=beams[0],pieces=best.ids.slice(2).map(i=>tokens[i])
+  const text=pieces.join('').replace(/▁/g,' ').trim()
+  return {weak:best.times.filter(t=>t[1]).length,count:pieces.length,text,marks:wordMarks(pieces,best.times)}
  }
+}
+
+// Top hypotheses per frame. For greedy mode avoid softmax.
+export function choices(logits,width,unknown){
+ const top=[]
+ let first=-Infinity,runner=-Infinity
+ for(let i=0;i<logits.length;i++){
+  const x=logits[i]
+  if(i!==0&&i!==unknown){
+   if(x>first){runner=first;first=x}else if(x>runner)runner=x
+  }
+  if(top.length===width&&x<=logits[top.at(-1)])continue
+  let at=top.length
+  while(at&&logits[top[at-1]]<x)at--
+  top.splice(at,0,i)
+  if(top.length>width)top.pop()
+ }
+ const max=logits[top[0]]
+ let sum=0
+ if(width>1)for(let i=0;i<logits.length;i++)if(logits[i]>max-24)sum+=Math.exp(logits[i]-max)
+ const base=width>1?max+Math.log(sum):max
+ return top.map(id=>({id,score:logits[id]-base,weak:logits[id]<first||first-runner<1.1}))
+}
+export function wordMarks(pieces,times){
+ const marks=[]
+ let space=true
+ for(const [i,piece] of pieces.entries()){
+  for(const ch of piece){
+   if(ch==='▁'||/\s/u.test(ch)){space=true;continue}
+   const [ms,weak]=times[i]
+   if(space)marks.push([ms,ms,0])
+   const last=marks.at(-1)
+   last[1]=ms
+   if(weak)last[2]=1
+   space=false
+  }
+ }
+ return marks
+}
+
+export function buildVocabulary(hints){
+ const map=new Map()
+ for(const word of hints.slice(0,180)){
+  if(!/^[א-ת]{3,24}$/.test(word))continue
+  for(let i=2;i<word.length;i++){
+   const part=word.slice(0,i)
+   if(!map.has(part))map.set(part,Math.min(.55,i*.12))
+  }
+  map.set(word,1.55)
+ }
+ return map
 }

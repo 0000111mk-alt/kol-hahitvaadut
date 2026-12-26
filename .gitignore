@@ -15,3 +15,12 @@ inputs/
 
 __pycache__/
 *.pyc
+
+.venv/
+*.sqlite3*
+*.jsonl
+results/
+output/
+*.flac
+*.aac
+*.wma

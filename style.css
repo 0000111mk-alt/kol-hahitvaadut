@@ -138,3 +138,22 @@ dialog p,dialog form{margin:14px 0}dialog h2{margin-bottom:18px}dialog label{dis
 #reviewAudio{width:100%;margin-top:8px}
 #variants small{display:block;margin:10px 0}
 @media(max-width:580px){.assist small{order:3;flex-basis:100%}.assist{justify-content:space-between}.assist button{font-size:13px;padding:7px}}
+.reviewSummary{margin-top:14px;padding:15px 18px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.reviewSummary small,.delta small{display:block;margin-top:3px;font-size:13px}
+.reviewSummary .grow{min-width:155px}
+#flag[aria-pressed=true]{background:#fff1dc;color:#924a0b;border-color:#ffc983}
+#focus,#choices{margin-top:17px;border-top:1px solid var(--line);padding-top:16px}
+#focus small,#diffState{display:block;margin-top:7px}
+#wordTrack{background:#f6f8fd;padding:13px;border-radius:13px;font-size:18px;margin-top:12px;line-height:2}
+.timed{display:inline;color:var(--ink);font-weight:450;background:transparent;font-size:inherit;padding:1px 3px;box-shadow:none;border:0;border-radius:5px;overflow-wrap:anywhere}
+.timed:disabled{opacity:.88}.timed.doubt{background:#ffe6b6;color:#744307}.timed.sounding,.timed:hover:not(:disabled){background:#514ad9;color:white}
+.delta{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.delta .grow{min-width:137px}.delta b{color:#116751}
+#choices button,#focus button:not(.timed){padding:6px 10px;font-size:14px}
+#whole{margin:17px 0 0}#whole summary{color:var(--teal);font-weight:600}
+#downloadMenu button{margin:4px}
+#variants .version{margin-top:8px}
+@media(max-width:560px){.reviewSummary .grow{flex-basis:100%}.reviewSummary button{flex:1;font-size:14px;padding:9px}.delta .grow{flex-basis:100%}#wordTrack{padding:9px}#focus h2{flex-basis:100%}}
+#teach{margin-top:12px;padding:10px 12px;background:#f4f6ff;border-radius:12px}#teach b{font-size:15px;min-width:140px}#teach button{background:white;font-size:14px}
+#teachable label.flex{display:flex;gap:10px;padding:12px;border-radius:8px;background:#f5f6fd;overflow-wrap:anywhere}
+#teachable input{width:18px;height:18px}

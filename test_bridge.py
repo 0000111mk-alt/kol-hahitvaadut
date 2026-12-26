@@ -39,7 +39,7 @@ class TestBridge(unittest.TestCase):
         with patch.object(bridge, 'cloud') as remote:
             for name in bridge.CLOUD:
                 self.assertEqual(self.post('/'+name, self.audio), 403)
-            self.assertEqual(self.post('/ctlarge', self.audio*31), 413)
+            self.assertEqual(self.post('/ctlarge', **{'Content-Length': '992044'}), 413)
             self.assertEqual(self.post('/ctlarge', bytes(55)), 503)
             with patch.object(bridge, 'local', return_value='sample') as local:
                 self.assertEqual(self.post('/ctlarge', self.audio), 200)

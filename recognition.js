@@ -7,7 +7,7 @@ const modelNames={
 }
 async function initialize(model){
  if(model==='zip'){
-  const {loadZip}=await import('./hebrew.mjs?v=10')
+  const {loadZip}=await import('./hebrew.mjs?v=11')
   return loadZip(progress=>postMessage({name:'Zipformer',progress}))
  }
  if(!Object.hasOwn(modelNames,model))throw Error('מנוע לא מוכר')
@@ -83,7 +83,7 @@ async function repairWhisper(model){
  return repaired
 }
 const parseFailure=e=>/protobuf|ERROR_CODE:\s*7\b/i.test(String(e?.message||e))
-self.onmessage=async({data:{pcm,model,language,retried}})=>{
+self.onmessage=async({data:{pcm,model,language,beam,hints,retried}})=>{
  try{
   let energy=0,peak=0
   for(const x of pcm){energy+=x*x;peak=Math.max(peak,Math.abs(x))}
@@ -100,9 +100,9 @@ self.onmessage=async({data:{pcm,model,language,retried}})=>{
   }
   if(peak<.22){const gain=Math.min(12,.65/peak);for(let i=0;i<pcm.length;i++)pcm[i]*=gain}
   postMessage({stage:'decode'})
-  const result=await recognizer(pcm,language)
+  const result=await recognizer(pcm,language,beam,hints)
   let text=typeof result==='string'?result:result.text
   if(/(.{4,40}?)\1{3,}/u.test(text))text='[חזרה חשודה לבדיקה] '+text
-  postMessage({text,weak:result.weak,count:result.count})
+  postMessage({text,marks:result.marks,weak:result.weak,count:result.count})
  }catch(e){postMessage({error:parseFailure(e)?'לא ניתן לקרוא את קובץ המודל (קוד 7). נסו מנוע אחר.':String(e.message||e).slice(0,180)})}
 }

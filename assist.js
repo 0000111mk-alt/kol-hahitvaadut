@@ -36,14 +36,15 @@ const Assist=(()=>{
   $('loadWords').disabled=false
  }
  function reason(r){
+  if(r.flag)return 'סומן ידנית לחזרה'
   if(r.ok)return ''
   if(r.reason)return r.reason
   const s=body(r).trim()
   if(!s||gap(r))return 'חסר או שמע חלש'
-  if(different(r))return 'מחלוקת בין מנועים'
+  if(different(r))return 'הבדלים בין נוסחים'
   const hits=allSuggestions(s)
   if(hits.length)return 'התאמה למילון · '+hits.slice(0,2).map(h=>h.from+' ← '+h.to).join(' · ')
-  if(r.signal?.weak>=2&&r.signal.weak/r.signal.count>=.06)return 'התלבטות בין חלופות בזיהוי הקולי'
+  if(r.signal?.weak>=3&&r.signal.weak/r.signal.count>=.12)return 'התלבטות בין חלופות בזיהוי הקולי'
   const tokens=s.split(/\s+/).map(norm).filter(Boolean)
   if(r.stop-r.t>=12&&tokens.length<4)return 'מעט מילים ביחס למשך'
   if(/(.{4,40}?)\1{2,}/u.test(s))return 'חזרה חשודה'
@@ -53,6 +54,11 @@ const Assist=(()=>{
    if(rare.length>=2&&rare.length>=tokens.length*.12)return 'מילים נדירות · '+rare.slice(0,3).join(' · ')
   }
   return ''
+ }
+ function terms(text){
+  if(!$('useHints').checked)return []
+  const list=[$('topic').value,...allSuggestions(text).map(x=>x.to),...allTerms().map(x=>x[1]),'הרבי אדמו״ר חסידות התוועדות שיחה שיחות גאולה שחרית יחידות שליחות משיח',...seeds.map(x=>x[1])]
+  return [...new Set(list.flatMap(s=>s.split(/[\s,]+/).map(norm)).filter(w=>/^[א-ת]{4,24}$/.test(w)))].slice(0,180)
  }
  function hints(text,model){
   if(!$('useHints').checked)return ''
@@ -137,7 +143,7 @@ const Assist=(()=>{
   doc.rows.forEach((r,i)=>{
    if(scope==='current'&&i!==index)return
    const why=reason(r)
-   if(scope==='issues'&&(!why||r.advice?.length||r.ok||r.checkedLarge))return
+   if(scope==='issues'&&!r.flag&&(!why||r.advice?.length||r.ok||r.checkedLarge))return
    const stop=r.stop>r.t&&Number.isFinite(r.stop)?r.stop:end(i)
    const row=node('label'),check=node('input'),meta=node('span','','grow')
    check.type='checkbox'
@@ -163,6 +169,7 @@ const Assist=(()=>{
  $('scope').onchange=fill;$('route').onchange=summary
  $('checkAI').onclick=()=>{
   if(job||batchActive)return say('יש לסיים או לעצור את התמלול תחילה.')
+  $('route').value=code?'ctlarge':'zip'
   $('scope').value='issues';fill()
   if(!items.length){$('scope').value='current';fill()}
   msg(!recording?'חברו הקלטה בעורך כדי לבדוק קטעים.':'')
@@ -234,9 +241,11 @@ const Assist=(()=>{
      if(v)text=(await request(m,blob,signal)).text
      else if(native(m))text=await send(m,blob,signal,r.a)
      else{
-      work.worker??=new Worker('recognition.js?v=10')
+      work.worker??=new Worker('recognition.js?v=11')
       const pcm=Float32Array.from(new Int16Array(await blob.arrayBuffer(),44),x=>x/32768)
-      text=await infer(work,pcm,m,languageFor(m))
+      work.terms=m==='zip'?terms(r.a):[]
+      work.beam=m==='zip'?4:1
+      text=await infer(work,m==='zip'?Studio.resample(pcm,.92):pcm,m,languageFor(m))
      }
      if(!active())throw Error('נעצר')
      propose(r,method,text);save()
@@ -260,5 +269,5 @@ const Assist=(()=>{
    if(project===doc){render();fill()}
   }
  }
- return {native,send,reason,connected:()=>!!code}
+ return {zip,native,send,reason,terms,connected:()=>!!code}
 })()
