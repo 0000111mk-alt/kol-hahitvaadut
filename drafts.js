@@ -32,7 +32,7 @@ const Drafts=(()=>{
   clearTimeout(timer)
   if(pending){
    const d=pending;pending=null
-   const data=structuredClone({rows:d.rows,at:d.at,alt:d.alt,altImported:d.altImported,key:d.draftKey})
+   const data=structuredClone({speaker:d.speaker,rows:d.rows,at:d.at,alt:d.alt,altImported:d.altImported,key:d.draftKey})
    run('put',data,d.collectionId).catch(()=>{
     if(d===doc)$('status').textContent='שמירת הטיוטה נכשלה · ייצאו גיבוי'
    })

@@ -36,9 +36,10 @@ const LibraryLab=(()=>{
    sync()
   }).catch(warning)
  }
- const profiles={context:['zip','','he'],triple:['zip','','he'],smart:['zip','ctlarge','he'],ctfast:['ctfast','','he'],ctlarge:['ctlarge','','he'],ctyi:['ctyi','','yi'],quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
+ const profiles={boost:['ctzip','','he'],parallel:['zip','','he'],context:['zip','','he'],triple:['zip','','he'],smart:['zip','ctlarge','he'],ctfast:['ctfast','','he'],ctlarge:['ctlarge','','he'],ctyi:['ctyi','','yi'],quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
  const settings=['primaryModel','otherModel','spoken']
  function configure(){
+  if($('preset').value==='parallel')$('primaryModel').value=$('firstEngine').value
   const a=$('primaryModel').value,other=$('otherModel')
   for(const option of other.options){
    const m=option.value
@@ -63,8 +64,20 @@ const LibraryLab=(()=>{
   if($('preset').value==='context')note='Zipformer · כ־73 מ״ב. טיוטה עם תיקוני מילון אוטומטיים, כולל המילון האישי. המקור נשמר להשוואה. יש לבדוק את התיקונים.'
   if($('preset').value==='smart')note='Zipformer · כ־73 מ״ב. ספקות ייבדקו ב־Large אם חובר, או בהאזנה נוספת בדפדפן.'
   if($('preset').value==='triple')note='Zipformer · כ־73 מ״ב. כל קטע יפוענח בשלושה קצבים, באותו מנוע במכשיר. העיבוד אורך יותר זמן.'
+  const parallel=$('preset').value==='parallel'
+  $('parallelOptions').hidden=!parallel
+  const reviewer=$('reviewEngine').value
+  $('adoptBox').hidden=reviewer==='zip'
+  for(const id of ['firstEngine','reviewEngine','reviewEvery','adoptDraft'])$(id).disabled=batchActive
+  if(parallel){
+   $('slots').value='1';$('slots').disabled=true
+   note='Zipformer מתמלל ברצף. הקטע עם הכי הרבה ספקות בכל קבוצה נבדק במקביל, גם בקבוצה האחרונה. '+(reviewer==='zip'?'אותו מודל עם חלופות ורמזים.':reviewer==='ivrit'?'הורדת Turbo כ־1.1 ג״ב, דרושים כמה ג״ב בזיכרון.':'נדרש חיבור למנוע המקומי. בהפעלה ראשונה יורד מודל נוסף.')
+  }
+  if($('preset').value==='boost')note='Zipformer מהיר במחשב · מילון הדובר ותיקוני הקשר יוצרים טיוטה לצד המקור.'
+  if(a==='ctzip')note+=' נדרשת ערכת ארכיון עדכנית עם connect.cmd וחיבור בקוד.'
   $('modeNote').textContent=note
  }
+ $('firstEngine').onchange=$('reviewEngine').onchange=configure
  $('preset').onchange=()=>{
   profiles[$('preset').value]?.forEach((v,i)=>$(settings[i]).value=v)
   configure()
@@ -157,6 +170,7 @@ const LibraryLab=(()=>{
    const duration=elapsed?stamp(elapsed):''
    const detail=[origin,r.speaker,r.rows.length?(r.rows.length===1?'קטע אחד':r.rows.length+' קטעים'):'',duration&&('תומללו '+duration),r.hits.length?r.hits.length+' הצעות':'']
    if(r.rows.some(x=>x.passes?.length))detail.push('בדיקה חוזרת בדפדפן · '+r.rows.filter(x=>x.passes?.length).length)
+   if(r.settings?.parallel)detail.push('בדיקה ממוקדת · הושלמו '+r.rows.filter(x=>x.reviewState==='done').length+' · ממתינים '+r.rows.filter(x=>x.reviewState==='pending').length)
    if(r.settings?.smart&&r.rows.length)detail.push('ספקות '+r.rows.filter(x=>x.reason).length+' · נבדקו ב־Large '+r.rows.filter(x=>x.b!=null).length)
    if(!r.notice&&r.rows.length&&r.settings&&pending(r))detail.push([r.settings.model,r.settings.second].filter(Boolean).map(m=>choiceNames[m]).join(' + '))
    meta.append(name,node('small',detail.filter(Boolean).join(' · ')))
@@ -174,7 +188,7 @@ const LibraryLab=(()=>{
     toggle.setAttribute('aria-label','פעולות נוספות עבור '+r.name);toggle.setAttribute('aria-expanded','false')
     top.append(toggle)
     const speaker=node('input');speaker.autocomplete='off';speaker.value=r.speaker;speaker.placeholder='שם הדובר';speaker.maxLength=70;speaker.setAttribute('aria-label','דובר בקובץ '+r.name)
-    speaker.onchange=()=>{r.speaker=speaker.value.trim();persist(r);updateLearning();lex();detail[1]=r.speaker;meta.lastChild.textContent=detail.filter(Boolean).join(' · ')}
+    speaker.onchange=()=>{r.speaker=speaker.value.trim();if(doc.collectionId===r.id){doc.speaker=r.speaker;save();render()}persist(r);updateLearning();lex();detail[1]=r.speaker;meta.lastChild.textContent=detail.filter(Boolean).join(' · ')}
     more.append(speaker)
     if(r.kind!=='editor'&&r.rows.length)more.append(button('איפוס',async()=>{
      if(!confirm('לאפס את הפענוחים וההצעות של הקובץ כדי לעבד אותו מחדש?'))return
@@ -264,7 +278,7 @@ const LibraryLab=(()=>{
   const before=doc
   const draft=doc.collectionId===r.id?doc:await Drafts.get(r)
   if(doc!==before||batchActive||!records.has(r.id)||!protect())return
-  replace({collectionId:r.id,draftKey:r.draftKey,at:draft?.at,name:r.name,dict:doc.dict,altImported:draft?.altImported,alt:draft?.altImported?draft.alt:choiceNames[r.settings?.second]||'נוסח נוסף',rows:Studio.merge(r.rows,draft)})
+  replace({speaker:draft?.speaker??r.speaker,collectionId:r.id,draftKey:r.draftKey,at:draft?.at,name:r.name,dict:doc.dict,altImported:draft?.altImported,alt:draft?.altImported?draft.alt:choiceNames[r.settings?.reviewer||r.settings?.second]||'נוסח נוסף',rows:Studio.merge(r.rows,draft)})
   revealEditor();say(draft?'הטיוטה נפתחה במקום האחרון.':'ההגהה נשמרת בנפרד לכל הקלטה בתור.')
   if(r.kind==='editor')return
   const target=doc
@@ -348,17 +362,20 @@ const LibraryLab=(()=>{
   status('עוצר לאחר שמירת הקטעים שהושלמו…')
  }
  $('batchStop').onclick=halt
- const worker=()=>({worker:new Worker('recognition.js?v=11'),abort:new AbortController(),batch:true})
+ const worker=()=>({worker:new Worker('recognition.js?v=12'),abort:new AbortController(),batch:true})
  async function lane(todo,total){
   // One worker per model in a lane, reused across recordings.
-  const pool=new Map(),reader=Studio.reader(allTerms())
+  const pool=new Map()
   const get=m=>{if(!pool.has(m)){const w=worker();pool.set(m,w);workers.push(w)}return pool.get(m)}
   while(todo.length&&!cancelled){
    const r=todo.shift(),cfg=r.settings
+   let parallel
+   const personal=Learning.automatic(r.speaker)
+   const reader=Studio.reader([...allTerms(),...personal])
    live.set(r.id,{start:Date.now(),changed:Date.now(),text:'קורא את הקובץ'})
    r.state='running';r.error='';if(!r.rows.length)r.notice='';queue()
    try{
-    for(const [m,w] of pool)if(m!==cfg.model&&m!==cfg.second){w.worker.terminate();pool.delete(m)}
+    for(const [m,w] of pool)if(m!==cfg.model&&m!==cfg.second&&m!==(cfg.reviewer==='zip'?'zip-review':cfg.reviewer)){w.worker.terminate();pool.delete(m)}
     let main=cfg.model,other=cfg.second
     const smart=cfg.smart&&main==='zip'&&other==='ctlarge'
     if(smart&&!Assist.connected()){other='';r.notice=''}
@@ -398,6 +415,10 @@ const LibraryLab=(()=>{
      w.report('מכין קטע · '+choiceNames[model])
      if(Assist.native(model)){
       w.report('ממתין לתוצאה במחשב · '+choiceNames[model])
+      if(model==='ctzip')return Assist.accelerate(AudioFlow.wav([pcm],pcm.length),w.abort.signal).then(d=>{
+       w.marks=d.marks;w.uncertain=d.signal
+       return d.text
+      })
       return Assist.send(model,AudioFlow.wav([pcm],pcm.length),w.abort.signal,line?.a||'')
      }
      return infer(w,pcm,model,lang(model))
@@ -432,6 +453,11 @@ const LibraryLab=(()=>{
       if(!cancelled){delete line.extra;r.notice='האזנה נוספת נכשלה. התמליל הראשון נשמר.';await persist(r)}
      }finally{w.beam=original;w.terms=[]}
     }
+    if(cfg.parallel){
+     r.notice=''
+     parallel=reviewLane({r,cfg,read:reader,worker:get,save:()=>persist(r),stop:()=>cancelled,progress:msg=>phase(r,msg),profile:personal})
+     await parallel.resume(f,windows)
+    }
     const last=r.rows.at(-1)
     if(last?.extra){
      for await(const part of windows(f,last.t,last.stop,()=>!cancelled,false)){
@@ -455,7 +481,7 @@ const LibraryLab=(()=>{
      const t=next,stop=Math.round(next*16000+pcm.length)/16000
      const completed=total-todo.length-live.size
      status('הסתיימו '+completed+' מתוך '+total+' · כעת בעיבוד '+live.size)
-     const copy=other||cfg.triple||smart?pcm.slice():null
+     const copy=parallel||other||cfg.triple||smart?pcm.slice():null
      let text
      try{text=await run(main,pcm,r.rows.length+1)}
      catch(e){
@@ -465,21 +491,23 @@ const LibraryLab=(()=>{
      }
      if(cancelled)break
      const line={t,stop,a:text||'[לא פוענח]',engine:main}
-     if(main==='zip'){
+     if(main==='zip'||main==='ctzip'){
       const first=get(main)
       if(first.uncertain)line.signal=first.uncertain
       if(first.marks){line.marks=first.marks;if(!Studio.validMarks(line))delete line.marks}
      }
-     if(main==='zip'&&cfg.context){
+     if((main==='zip'||main==='ctzip')&&cfg.context){
       const reading=reader(line.a)
       if(reading!==line.a){line.reading=reading;line.text=reading}
      }
      if(smart)line.reason=Assist.reason(line)
      if(other&&(!smart||line.reason))line.awaiting=true
      if((cfg.triple||smart&&!other&&line.reason)&&main==='zip'&&!/^\[שמע חלש/.test(line.a))line.extra=cfg.triple?2:1
+     if(parallel)line.reviewState='group'
      r.rows.push(line);next=stop
      await persist(r)
      if(cancelled)break
+     if(parallel)await parallel.push(line,copy)
      if(line.extra){queue();await listenAgain(line,copy)}
      if(cancelled)break
      if(line.awaiting){
@@ -491,14 +519,16 @@ const LibraryLab=(()=>{
      view.elapsed=stop
      phase(r,'קורא שמע');queue()
     }
+    if(parallel&&!cancelled)await parallel.finish()
     if(!cancelled&&!r.rows.length)throw Error('לא נמצא שמע נתמך.')
     r.state=cancelled?'paused':'done'
    }catch(e){
     r.state=cancelled?'paused':'error'
     if(!cancelled)r.error=String(e.message||'תקלה בזיהוי').slice(0,180)
-    for(const w of pool.values())w.worker.terminate()
+    for(const w of pool.values()){w.abort.abort();w.reject?.(Error('העיבוד נכשל'));w.worker.terminate()}
     pool.clear()
    }finally{
+    if(parallel)await parallel.settle()
     if(r.state==='running')r.state='paused'
     r.hits=Lexicon.extract(r.rows);r.terms=Lexicon.terms(r.rows);await persist(r);live.delete(r.id);if(!batchActive)updateLearning();queue();lex()
    }
@@ -508,18 +538,19 @@ const LibraryLab=(()=>{
   await ready
   if(batchActive||job)return status('כבר מתבצע תמלול. עצרו אותו לפני הפעלת האוסף.')
   configure()
-  const cfg={context:$('preset').value==='context',triple:$('preset').value==='triple',smart:$('preset').value==='smart',model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
+  const parallelMode=$('preset').value==='parallel'
+  const cfg={parallel:parallelMode,reviewer:parallelMode?$('reviewEngine').value:'',every:+$('reviewEvery').value,adopt:$('adoptDraft').checked,context:parallelMode||['boost','context'].includes($('preset').value),triple:$('preset').value==='triple',smart:$('preset').value==='smart',model:$('primaryModel').value,second:$('otherModel').value,span:+$('span').value,lang:$('spoken').value}
   if(cfg.second===cfg.model)return status('בחרו שני מודלים שונים, או מנוע יחיד.')
   if(heavyModel(cfg.model)&&heavyModel(cfg.second))return status('כדי לחסוך בזיכרון בחרו רק מנוע גדול אחד לצד Zipformer, Base או Tiny.')
   const todo=[...records.values()].filter(r=>pending(r)&&!missing(r))
   if(!todo.length)return status('לא נותרו קבצים בתור. הוסיפו הקלטות או אפסו רשומה לעיבוד חוזר.')
   if(!Assist.connected()&&todo.some(r=>{
    const c=r.rows.length&&r.settings?r.settings:cfg
-   return !c.smart&&[c.model,c.second].some(Assist.native)
+   return !c.smart&&[c.model,c.second,c.reviewer].some(Assist.native)
   }))return status('חברו תחילה את מנוע המחשב או בחרו מסלול דפדפן.')
   for(const r of todo)if(!r.rows.length||!r.settings)r.settings={...cfg}
   const n=todo.length,heavy=todo.some(r=>[r.settings.model,r.settings.second].some(heavyModel))
-  const limit=Math.min(n,heavy?1:+$('slots').value)
+  const limit=Math.min(n,heavy||todo.some(r=>r.settings.parallel||r.settings.model==='ctzip')?1:+$('slots').value)
   batchActive=true;cancelled=false;workers=[];qPage=0;queue()
   const timer=setInterval(()=>live.forEach(updateClock),1000)
   status('מכין את התור לעיבוד')
@@ -548,11 +579,16 @@ const LibraryLab=(()=>{
   }catch{$('dictionaryMsg').textContent='ייבוא המילון נכשל. בדקו שהקובץ הוא גיבוי מילון תקין.'}
  }
  $('cleanLab').onclick=async()=>{
-  if(busy()||!confirm('למחוק את כל הפענוחים וההחלטות במילון המשותף בדפדפן? קובצי המקור והעורך לא יימחקו.'))return
+  if(busy()||!confirm('למחוק את כל הפענוחים, מילוני הדוברים וההחלטות במילון המשותף בדפדפן? קובצי המקור והעורך לא יימחקו.'))return
   await Drafts.remove()
   if(doc.collectionId){delete doc.draftKey;delete doc.collectionId;save()}
   await Promise.all(['clips','lexicon'].map(n=>db(n,'clear')))
-  files.clear();records.clear();decisions.clear();sync();refresh()
+  Learning.clear();files.clear();records.clear();decisions.clear();sync();refresh()
  }
- return {drive,halt}
+ function speakerFor(id,name){
+  const r=records.get(id)
+  if(!r)return
+  r.speaker=name;persist(r);queue()
+ }
+ return {drive,halt,speakerFor}
 })()

@@ -7,7 +7,7 @@ const modelNames={
 }
 async function initialize(model){
  if(model==='zip'){
-  const {loadZip}=await import('./hebrew.mjs?v=11')
+  const {loadZip}=await import('./hebrew.mjs?v=12')
   return loadZip(progress=>postMessage({name:'Zipformer',progress}))
  }
  if(!Object.hasOwn(modelNames,model))throw Error('מנוע לא מוכר')

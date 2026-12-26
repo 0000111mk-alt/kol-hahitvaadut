@@ -1,6 +1,6 @@
 'use strict'
 const Assist=(()=>{
- const native=m=>['ctfast','ctlarge','ctyi'].includes(m)
+ const native=m=>['ctzip','ctfast','ctlarge','ctyi'].includes(m)
  const vendors={gpt:'OpenAI',scribe:'ElevenLabs',groq:'Groq',groqfull:'Groq'}
  const dictionaries=[
   ['hermitdave/FrequencyWords/master/content/2018/he/he_50k.txt','0069e931eb1ca0aaf638ea806b0d9d5810d787c51ada944da564a2fb213af41d'],
@@ -73,12 +73,14 @@ const Assist=(()=>{
    response=await fetch('http://127.0.0.1:18761/'+name,{method:'POST',headers:{'X-Kol':code,'X-Terms':encodeURIComponent(terms)},body:blob,referrerPolicy:'no-referrer',redirect:'error',credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(name==='status'?12000:900000)])})
   }catch{throw Error('אין מענה מהמחשב. בדקו שהחלון פתוח ושיש הרשאה לרשת המקומית.')}
   const data=await response.json()
-  if(!response.ok)throw Error(({403:'קוד או ספק לא מתאים',409:'המנוע עסוק',424:'נדרשת התקנת faster-whisper',502:'הספק החזיר שגיאה '+data.upstream})[response.status]||'הבדיקה נכשלה. בדקו הורדה, זיכרון והתקנה במחשב.')
+  if(!response.ok)throw Error(({403:'קוד או ספק לא מתאים',409:'המנוע עסוק',424:name==='ctzip'?'נדרשת ערכת ארכיון מעודכנת. הפעילו connect.cmd':'נדרשת התקנת faster-whisper',502:'הספק החזיר שגיאה '+data.upstream})[response.status]||'הבדיקה נכשלה. בדקו הורדה, זיכרון והתקנה במחשב.')
   return data
  }
- async function send(name,blob,signal,text=''){
+ async function send(name,blob,signal,text='',context=''){
   if(!native(name))throw Error('מנוע מקומי לא מוכר')
-  return (await request(name,blob,signal,hints(text,name))).text
+  const hint=hints(text,name)
+  const combined=hint&&context?hint.slice(0,95)+' '+context.slice(0,200):hint
+  return (await request(name,blob,signal,combined)).text
  }
  function disconnect(){
   code=provider='';$('pairCode').value=''
@@ -241,7 +243,7 @@ const Assist=(()=>{
      if(v)text=(await request(m,blob,signal)).text
      else if(native(m))text=await send(m,blob,signal,r.a)
      else{
-      work.worker??=new Worker('recognition.js?v=11')
+      work.worker??=new Worker('recognition.js?v=12')
       const pcm=Float32Array.from(new Int16Array(await blob.arrayBuffer(),44),x=>x/32768)
       work.terms=m==='zip'?terms(r.a):[]
       work.beam=m==='zip'?4:1
@@ -269,5 +271,6 @@ const Assist=(()=>{
    if(project===doc){render();fill()}
   }
  }
- return {zip,native,send,reason,terms,connected:()=>!!code}
+ const accelerate=(blob,signal)=>request('ctzip',blob,signal)
+ return {accelerate,zip,native,send,reason,terms,connected:()=>!!code}
 })()

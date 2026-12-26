@@ -54,6 +54,38 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(project['rows'][1]['stop'],2)
         self.assertIsNone(archive.claim(self.con,'test'))
 
+    def test_parallel_resume(self):
+        from concurrent.futures import ThreadPoolExecutor
+        config=self.settings
+        config.mode='parallel'
+        config.check_model='turbo'
+        config.every=2
+        config.adopt=True
+        source=config.out/'speech.wav'
+        source.write_bytes(b'fixture')
+        config.source=config.out
+        archive.scan(self.con,config)
+        job=archive.claim(self.con,config.batch)
+        first={'a':'קטע לא ברור', 'reviewState':'pending'}
+        second={'a':'קטע נוסף','reviewState':'skipped'}
+        archive.save_row(self.con,job['id'],0,48000,first)
+        archive.save_row(self.con,job['id'],48000,48000,second)
+        archive.init(self.con)
+        job=archive.claim(self.con,config.batch)
+        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(archive,'windows',return_value=[bytes(48000)]*2), \
+             patch.object(archive,'compare_audio',return_value='קטע כן ברור') as check,patch.object(archive,'transcribe') as primary:
+            config.executor=pool
+            archive.process(self.con,job,config)
+            self.assertEqual(check.call_count,1)
+            primary.assert_not_called()
+        rows=json.loads(next(config.out.rglob('*.json')).read_text(encoding='utf-8'))['rows']
+        self.assertEqual(rows[0]['a'],'קטע לא ברור')
+        self.assertEqual(rows[0]['text'],'קטע כן ברור')
+        self.assertEqual(rows[1]['reviewState'],'skipped')
+        self.assertFalse(archive.accept_draft('כמה מילים כתובות כאן',''))
+        self.assertFalse(archive.accept_draft('כמה מילים כתובות כאן','חסר'))
+        self.assertLess(archive.review_risk({'a':'טקסט','t':10,'stop':11}),0)
+
     def test_changed_file(self):
         p=self.settings.out/'demo.wav'
         p.write_bytes(b'sample')

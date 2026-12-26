@@ -44,14 +44,26 @@ exit /b 1
   const status=$('archiveStatus')
   try{
    status.textContent='מכין ערכה…'
-   const res=await fetch('kol_archive.py?v=11',{redirect:'error'})
+   const res=await fetch('kol_archive.py?v=12',{redirect:'error'})
    const body=await res.text()
    if(!res.ok||!body.startsWith('"""Kol archive runner.'))throw Error()
    const bytes=s=>new TextEncoder().encode(s)
    const a=node('a')
-   a.href=URL.createObjectURL(Assist.zip([['kol_archive.py',bytes(body)],['start.cmd',bytes(start.replace(/\n/g,'\r\n'))]]))
+   let launcher=start
+   if($('archiveMode').value!=='fast'){
+    const model=$('archiveMode').value==='large'?'large':'turbo'
+    const extra=' --mode parallel --check-model '+model+' --every 4'
+    launcher=start.replace('import av,numpy,sherpa_onnx','import av,numpy,sherpa_onnx,faster_whisper')
+      .replace(' numpy av ||',' numpy av faster-whisper ||').replace('--choose --retry','--choose --retry'+extra)
+   }
+   const helper=await fetch('kol_bridge.py?v=12',{redirect:'error'})
+   const bridge=await helper.text()
+   if(!helper.ok||!bridge.includes("Local, single-user ASR"))throw Error()
+   const connect=launcher.replace(/kol_archive.py --choose --retry[^\n]*/,'kol_bridge.py')
+   const cmd=s=>bytes(s.replace(/\n/g,'\r\n'))
+   a.href=URL.createObjectURL(Assist.zip([['kol_archive.py',bytes(body)],['kol_bridge.py',bytes(bridge)],['start.cmd',cmd(launcher)],['connect.cmd',cmd(connect)]]))
    a.download='kol-archive.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-   status.textContent='הערכה מוכנה. חלצו את שני הקבצים לאותה תיקייה.'
+   status.textContent='הערכה מוכנה. חלצו את כל הקבצים לאותה תיקייה.'
   }catch{status.textContent='לא ניתן להכין את הערכה. בדקו את החיבור ונסו שוב.'}
  }
 })()

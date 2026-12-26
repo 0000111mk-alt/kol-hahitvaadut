@@ -157,3 +157,14 @@ dialog p,dialog form{margin:14px 0}dialog h2{margin-bottom:18px}dialog label{dis
 #teach{margin-top:12px;padding:10px 12px;background:#f4f6ff;border-radius:12px}#teach b{font-size:15px;min-width:140px}#teach button{background:white;font-size:14px}
 #teachable label.flex{display:flex;gap:10px;padding:12px;border-radius:8px;background:#f5f6fd;overflow-wrap:anywhere}
 #teachable input{width:18px;height:18px}
+#parallelOptions{margin-top:14px;padding:14px;background:var(--soft,#f6f7fc);border-radius:14px;gap:12px;align-items:flex-end}
+#parallelOptions label:not(#adoptBox){display:grid;flex:1 1 180px;gap:6px;min-width:0;color:var(--muted,#465371);font-size:14px;font-weight:600}
+#parallelOptions select,#archiveMode,#profileName,#sourceName{width:100%;min-width:0}
+#adoptBox{width:100%;display:flex;align-items:center;gap:8px}
+#voiceRows,#voicePreview,#sourceMatches{max-height:36vh;overflow:auto;overflow-wrap:anywhere}
+#voiceRows .flex,#voicePreview label,#sourceMatches p{padding-block:9px;border-bottom:1px solid var(--line)}
+#voicePreview .primary{position:sticky;bottom:0}
+#speakerEdit{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sourceMatches .flex{margin:8px auto 18px}
+#bookMenu textarea{width:100%;margin-block:10px}
+#archiveMode,#profileName{margin-block:8px}

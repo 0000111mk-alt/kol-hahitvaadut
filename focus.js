@@ -21,6 +21,7 @@ window.FocusDesk=(()=>{
   $('learnEdit').textContent='בחירת תיקונים למילון ('+rows.length+')'
  }
  $('learnEdit').onclick=()=>{
+  $('onlyVoice').hidden=!Learning.speaker();$('onlyVoiceCheck').checked=!!Learning.speaker()
   $('teachNote').textContent='';$('teachable').replaceChildren()
   teachRows=changesToLearn().map(([x,y])=>{
    const label=node('label','','flex'),check=node('input')
@@ -34,6 +35,10 @@ window.FocusDesk=(()=>{
  $('teachSave').onclick=()=>{
   const items=teachRows.filter(x=>x.check.checked)
   if(!items.length)return $('teachNote').textContent='בחרו ביטוי אחד לפחות.'
+  if($('onlyVoiceCheck').checked&&Learning.speaker()){
+   if(!Learning.learn(current(),true,items.map(p=>[p.x,p.y])))return
+   save();$('teachDialog').close();say('התיקונים נשמרו רק לדובר '+Learning.speaker());return
+  }
   if(doc.dict.length+items.length>500)return $('teachNote').textContent='אין מספיק מקום במילון האישי. ניתן לשמור עד 500 ביטויים.'
   for(const {x,y} of items)doc.dict.unshift([x,y])
   save();$('teachDialog').close();window.render()
@@ -182,5 +187,5 @@ window.FocusDesk=(()=>{
   download('txt',lines.join('\n\n')||'אין ספקות מסומנים','kol-review')
  }
  render()
- return {render,remember,typing}
+ return {render,remember,typing,listen}
 })()

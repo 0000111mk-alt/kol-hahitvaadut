@@ -77,8 +77,8 @@ const Studio=(()=>{
   for(let i=0;i<draft.rows.length;i++){
    const r=out[i],s=draft.rows[i]
    if(r.a!==s.a||r.t!==s.t||r.stop!==s.stop)continue
-   if(r.reading&&!Object.hasOwn(s,'text'))delete r.text
-   for(const k of ['ok','text','second','advice','reviewId','history','flag'])if(Object.hasOwn(s,k))r[k]=structuredClone(s[k])
+   if((r.reading||r.machineDraft)&&!Object.hasOwn(s,'text'))delete r.text
+   for(const k of ['ok','text','reading','second','advice','reviewId','history','flag'])if(Object.hasOwn(s,k))r[k]=structuredClone(s[k])
    if(draft.altImported&&s.b!=null)r.b=s.b
   }
   return out
@@ -107,9 +107,9 @@ const Studio=(()=>{
    readings.push([variant+' '+verb,'הרבי '+verb],['ש'+variant+' '+verb,'שהרבי '+verb])
   }
  }
- function reader(custom=[]){
+ function reader(custom=[],builtins=true){
   const map=new Map()
-  for(const [a,b] of [...readings,...custom]){
+  for(const [a,b] of [...(builtins?readings:[]),...custom]){
    if(!a||!b||a.length>80||b.length>100)continue
    const k=a.trim().split(/\s+/).map(E.norm)
    if(k.length>5||k.some(x=>!x)||k.join(' ')===b.split(/\s+/).map(E.norm).join(' '))continue

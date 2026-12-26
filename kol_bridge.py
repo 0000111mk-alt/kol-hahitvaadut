@@ -4,6 +4,7 @@ import io
 import json
 import secrets
 import threading
+import urllib.parse
 import urllib.request
 import urllib.error
 import wave
@@ -12,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOST = '127.0.0.1:18761'
 ORIGIN = 'https://0000111mk-alt.github.io'
 LOCAL = {'ctfast': ('whisper-large-v3-turbo-ct2', 'he', 1),
-         'ctlarge': ('whisper-large-v3-ct2', 'he', 5),
+         'ctlarge': ('whisper-large-v3-ct2', 'he', 3),
          'ctyi': ('yi-whisper-large-v3-turbo-ct2', 'yi', 5)}
 CLOUD = {
     'gpt': ('OpenAI', 'https://api.openai.com/v1/audio/transcriptions', 'gpt-transcribe'),
@@ -20,6 +21,29 @@ CLOUD = {
     'groq': ('Groq', 'https://api.groq.com/openai/v1/audio/transcriptions', 'whisper-large-v3-turbo'),
     'groqfull': ('Groq', 'https://api.groq.com/openai/v1/audio/transcriptions', 'whisper-large-v3')}
 lock = threading.Lock()
+zip_lock = threading.Lock()
+zipper = None
+
+
+def fast_local(frames):
+    global zipper
+    import numpy as np
+    import kol_archive as archive
+    if zipper is None:
+        folder=archive.Path.home()/'.kol-archive'/'zipformer'
+        archive.prepare(folder)
+        zipper=archive.load_zip(folder,False)
+    data=np.frombuffer(frames,dtype='<i2').astype('float32')/32768
+    peak=float(np.max(np.abs(data)))
+    if peak<.001:
+        return {'text':'[שמע חלש או שקט]'}
+    if peak<.22:
+        data*=min(12,.65/peak)
+    text,marks=archive.zip_decode(zipper,data)
+    return {'text':text or '[לא פוענח]','marks':marks,
+            'signal':{'weak':sum(x[2] for x in marks),'count':len(marks)}}
+
+
 pin, provider, key = secrets.token_urlsafe(18), '', ''
 device, loaded, engine = 'cpu', '', None
 
@@ -39,6 +63,8 @@ def local(name, frames, hints):
         return '[שמע חלש או שקט]'
     parts, _ = engine.transcribe(samples, language=language, beam_size=beam,
                                  initial_prompt=hints or None, temperature=0.0,
+                                 without_timestamps=True, no_speech_threshold=None,
+                                 repetition_penalty=1.02,
                                  condition_on_previous_text=False)
     return ' '.join(s.text.strip() for s in parts)
 
@@ -100,12 +126,13 @@ class Bridge(BaseHTTPRequestHandler):
         if self.path == '/status':
             return self.respond(200, provider=provider, device=device)
         name = self.path[1:]
-        if name not in LOCAL and (name not in CLOUD or CLOUD[name][0] != provider):
+        if name!='ctzip' and name not in LOCAL and (name not in CLOUD or CLOUD[name][0] != provider):
             return self.respond(403)
         size = self.headers.get('Content-Length', '')
         if not size.isdigit() or len(size) > 7 or not 44 < int(size) <= 44+32000*30:
             return self.respond(413)
-        if not lock.acquire(False):
+        guard = zip_lock if name=='ctzip' else lock
+        if not guard.acquire(False):
             return self.respond(409)
         try:
             wav = self.rfile.read(int(size))
@@ -115,6 +142,9 @@ class Bridge(BaseHTTPRequestHandler):
                 frames = reader.readframes(480000)
             if not frames or len(frames)+44 != len(wav) or len(wav) != int(size):
                 return self.respond(400)
+            if name=='ctzip':
+                result=fast_local(frames)
+                return self.respond(200,**result)
             if name in LOCAL:
                 hints = urllib.parse.unquote(self.headers.get('X-Terms', ''))[:300]
                 answer = local(name, frames, hints)
@@ -128,7 +158,7 @@ class Bridge(BaseHTTPRequestHandler):
         except Exception:
             self.respond(503)
         finally:
-            lock.release()
+            guard.release()
 
 
 if __name__ == '__main__':

@@ -18,6 +18,7 @@ const say=s=>$('info').textContent=s
 function checked(data){
  if(!data||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>30000||!Array.isArray(data.dict)||data.dict.length>500||data.dict.some(v=>!Array.isArray(v)||v.length!==2||v.some(s=>typeof s!=='string'||s.length>80))||data.rows.some((r,i)=>!r||!Number.isFinite(r.t)||r.t<0||r.t>3599999||i&&r.t<data.rows[i-1].t||typeof r.a!=='string'||(r.advice!=null&&(!Array.isArray(r.advice)||r.advice.length>10||r.advice.some(x=>typeof x?.text!=='string'||typeof x.by!=='string'||x.text.length>4000)))||r.reason!=null&&typeof r.reason!=='string'||['b','text','second'].some(k=>r[k]!=null&&typeof r[k]!=='string')))throw Error('קובץ הפרויקט אינו תקין.')
  for(const r of data.rows){
+  if(typeof r.machineDraft!=='string')delete r.machineDraft
   if(typeof r.reading!=='string')delete r.reading
   if(r.marks!=null&&!Studio.validMarks(r))delete r.marks
   if(r.passes!=null&&(!Array.isArray(r.passes)||r.passes.length>2||r.passes.some(x=>typeof x?.text!=='string'||typeof x.label!=='string')))throw Error('חלופות לא תקינות')
@@ -42,7 +43,7 @@ function node(tag,content,cls){
 }
 function button(label,action,cls){let el=node('button',label,cls);el.type='button';el.onclick=action;return el}
 const current=()=>doc.rows[index],body=r=>r.text??r.a,gap=r=>/לא ברור|לא פוענח|שמע חלש|חזרה חשודה|אין תמלול|פענוח חלקי|◇/.test(body(r)),different=r=>[r.reading,r.b,r.second,...(r.passes||[]).map(x=>x.text)].some(v=>v!=null&&norm(v)!==norm(r.a))
-function describe(r){return r.flag?'לחזרה':r.ok?'אושר':r.reading&&r.text===r.reading?'תיקון אוטומטי':r.advice?.length?'הצעה לבדיקה':r.reason?'לבדיקה':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
+function describe(r){return r.flag?'לחזרה':r.ok?'אושר':r.machineDraft&&r.text===r.machineDraft?'טיוטה מבדיקה':r.reading&&r.text===r.reading?'תיקון אוטומטי':r.advice?.length?'הצעה לבדיקה':r.reason?'לבדיקה':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
 function list(){
  const f=$('filter').value,q=norm($('search').value),host=$('list')
  visible=[];let ok=0
@@ -84,6 +85,7 @@ function render(){
  $('where').textContent='קטע '+(index+1)+'  ·  '+stamp(r.t)
  $('variants').replaceChildren()
  variant(doc.demo?'דוגמה א׳':Object.hasOwn(choiceNames,r.engine)?choiceNames[r.engine]:'תמליל מקור',r.a,r.b||r.second||r.a)
+ if(r.machineDraft&&r.machineDraft!==r.b)variant('טיוטה מהבדיקה הממוקדת',r.machineDraft,r.a)
  if(r.reading)variant('מילון לפי הקשר · לבדיקה',r.reading,r.a)
  for(const pass of r.passes||[])variant(pass.label,pass.text,r.a)
  if(r.b!=null)variant(doc.alt||'נוסח נוסף',r.b||'[אין קטע מקביל]',r.a)
@@ -91,6 +93,7 @@ function render(){
  if(Array.isArray(r.advice))for(const x of r.advice)variant(x.by+' · הצעה',x.text,r.a)
  if(r.second)variant('בדיקה מקומית נוספת',r.second,r.a)
  edit.value=body(r);proposals();list();window.FocusDesk?.render()
+ if(window.FocusDesk){Learning.matches();$('speakerEdit').textContent=Learning.speaker()||'שיוך דובר'}
  const row=$('row'+index)
  if(row){const l=$('list');l.scrollTop+=row.getBoundingClientRect().top-l.getBoundingClientRect().top-l.clientHeight/3}
  $('prev').disabled=!visible.some(i=>i<index);$('next').disabled=!visible.some(i=>i>index)
@@ -115,6 +118,7 @@ $('reset').onclick=()=>{if(confirm('לחזור לנוסח המקורי של הק
 $('approve').onclick=()=>{
  if(!edit.value.trim())return say('הקטע ריק. אפשר לציין [לא ברור].')
  let r=current();r.ok=!r.ok;if(r.ok)delete r.flag
+ Learning.learn(r)
  if(r.ok){let next=visible.find(i=>i>index&&!doc.rows[i].ok)??visible.find(i=>!doc.rows[i].ok);if(next!=null)return select(next)}
  render();save()
 }
@@ -311,9 +315,9 @@ function mono({channelData:c,sampleRate}){
 }
 const windows=AudioFlow.windows
 const heavyModel=m=>['ivrit','yit','ctfast','ctlarge','ctyi'].includes(m)
-const languageFor=m=>['ctlarge','ctfast','zip','ivrit'].includes(m)?'he':['ctyi','yit'].includes(m)?'yi':null
-const choiceNames={ctlarge:'Large · עברית',ctfast:'Turbo · מחשב',ctyi:'Turbo · יידיש',ivrit:'ivrit.ai',zip:'Zipformer',yit:'יידיש Turbo',base:'Base',tiny:'Tiny'}
-const downloadSize={ctlarge:'3.1 ג״ב',ctfast:'1.6 ג״ב',ctyi:'1.6 ג״ב',ivrit:'1.1 ג״ב',zip:'73 מ״ב',yit:'760 מ״ב',base:'80 מ״ב',tiny:'42 מ״ב'}
+const languageFor=m=>['ctzip','ctlarge','ctfast','zip','ivrit'].includes(m)?'he':['ctyi','yit'].includes(m)?'yi':null
+const choiceNames={ctzip:'Zipformer · מחשב',ctlarge:'Large · עברית',ctfast:'Turbo · מחשב',ctyi:'Turbo · יידיש',ivrit:'ivrit.ai',zip:'Zipformer',yit:'יידיש Turbo',base:'Base',tiny:'Tiny'}
+const downloadSize={ctzip:'73 מ״ב',ctlarge:'3.1 ג״ב',ctfast:'1.6 ג״ב',ctyi:'1.6 ג״ב',ivrit:'1.1 ג״ב',zip:'73 מ״ב',yit:'760 מ״ב',base:'80 מ״ב',tiny:'42 מ״ב'}
 const modelSize=m=>choiceNames[m]+' · כ־'+downloadSize[m]
 function lockLanguage(){
  const lang=languageFor($('model').value)
@@ -338,7 +342,7 @@ function infer(j,pcm,model,language,retried=false){
     if(retried||j.cancel||j.abort?.signal.aborted||!d.pcm?.length)return reject(Error('ההפעלה מחדש נעצרה.'))
     j.worker.terminate()
     try{
-     j.worker=new Worker(window.bundledWorker||'recognition.js?v=11')
+     j.worker=new Worker(window.bundledWorker||'recognition.js?v=12')
      resolve(infer(j,d.pcm,model,language,true))
     }catch(e){reject(e)}
     return
@@ -371,7 +375,7 @@ async function recognize(mode){
  const at=index,r=current()
  let t=one?r.t:resume?doc.pending.next:0,until=one?end(at):trial?28:Infinity
  $('recognize').close();revealEditor()
- const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=11'),cancel:false}
+ const j=job={worker:new Worker(window.bundledWorker||'recognition.js?v=12'),cancel:false}
  $('running').hidden=false;$('stop').disabled=false;$('progress').value=0
  let begun=resume,any=false,alternatives=[]
  try{
