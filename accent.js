@@ -35,7 +35,7 @@ const Accent=(()=>{
   if(!r.a||/^\[/.test(r.a)||r.stop-r.t<2)return -1
   const ratio=s?.count?Math.min(1,s.weak/s.count):0
   const sparse=r.stop-r.t>=10&&r.a.split(/\s+/).length<(r.stop-r.t)*.55
-  return ratio+(sparse ? .18 : 0)+(/(.{5,40}?)\1{2,}/u.test(r.a) ? .15 : 0)
+  return ratio+(S.domainRisk(r.a) ? .20 : 0)+(sparse ? .18 : 0)+(/(.{5,40}?)\1{2,}/u.test(r.a) ? .15 : 0)
  }
  function plan(rows,divisor){
   const out=[]

@@ -515,6 +515,9 @@ def needs_review(row):
     flags = row.get('acoustic', {}).get('flags', [])
     if 'silence' in flags or row['a'] == '[שמע חלש או שקט]':
         return False
+    # High-consequence terms can be fluent but wrong even when token scores look good.
+    if re.search(r'(?<![א-ת])(?:[ובלכהמש]?(?:קיסלב|כיסלב|קיסליו|חוידש|חידש) (?:טבת|קיסלב|כיסלב|כסלו)|[ובלכהמש]?(?:קיסלב|כיסלב|קיסליו)|ש?הר(?:בה|בע|בא|ביי) (?:אומר|אמר|מספר|סיפר|מבאר|כותב|הסביר|הורה)|(?:הרב|הרבי|אדמו[״"]?ר) (?:מראש|מהראש|מרש)|(?:עבודס|אביידס|עבוידס) (?:השם|התפילה|הקודש))(?![א-ת])', row['a']):
+        row.setdefault('reason', 'מונח חסידי או תאריך לבדיקה')
     if flags:
         row.setdefault('reason', 'איכות שמע לבדיקה')
     if row.get('contextFallback'):
@@ -830,7 +833,7 @@ def main():
         c.prompt+=' '+', '.join(b for a,b in pairs)[:240]
     settings=[1,str(c.source),c.mode,c.aliases,c.prompt]
     if c.mode=='parallel':
-        settings.extend([None if c.adaptive else c.every,c.check_model,c.adopt])
+        settings.extend(['adaptive-2' if c.adaptive else c.every,c.check_model,c.adopt])
     if c.channel != 'mix' or c.enhance or c.overlap_ms or c.adaptive or c.batch_size > 1:
         settings.append(audio_settings(c))
     if c.local_model:

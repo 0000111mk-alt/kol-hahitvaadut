@@ -132,6 +132,13 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(len(batches), 3)
         self.assertEqual(archive.MODELS['yi-large'], ('yi-whisper-large-v3-ct2', 'yi'))
 
+    def test_adaptive_language(self):
+        for text in ['שהרבה מספר', 'עבוידס השם', 'הרב מראש', 'ביום טו כיסלב']:
+            row = {'a': text, 'signal': {'weak':0, 'count':3}}
+            self.assertTrue(archive.needs_review(row))
+            self.assertEqual(row['a'], text)
+        self.assertFalse(archive.needs_review({'a':'הרבה אנשים קנו מראש ספרים בכסלו'}))
+
     def test_adaptive_review(self):
         config = self.settings
         config.mode = 'parallel'

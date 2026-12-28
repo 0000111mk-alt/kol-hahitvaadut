@@ -41,6 +41,7 @@ const Assist=(()=>{
   if(r.reason)return r.reason
   const s=body(r).trim()
   if(!s||gap(r))return 'חסר או שמע חלש'
+  if(Studio.domainRisk(s))return 'מונח חסידי או תאריך לבדיקה'
   if(different(r))return 'הבדלים בין נוסחים'
   const hits=allSuggestions(s)
   if(hits.length)return 'התאמה למילון · '+hits.slice(0,2).map(h=>h.from+' ← '+h.to).join(' · ')

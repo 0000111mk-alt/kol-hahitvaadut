@@ -12,3 +12,8 @@ assert.equal(F.merge([vote('zip','ספר תוירה חדש'),vote('turbo','ספ�
 assert.equal(F.merge([vote('zip','א')]),null)
 assert.deepEqual(F.align(['שלום','רב'],['עוד','שלום','לכל','איש','רב','היום']),['עוד','שלום','לכל איש','רב','היום'])
 console.log('fusion OK')
+const reader=require('./studio.js')
+assert(reader.domainRisk('יש סיפור שהרבה מספר על הדור'))
+assert(!reader.domainRisk('הרבה אנשים מדברים'))
+assert.equal(reader.reader()('אביידס השם בכסלו'),'עבודת השם בכסלו')
+assert.equal(reader.reader()('הרב מראש'),'הרב מראש')

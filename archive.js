@@ -71,7 +71,7 @@ exit /b 1
   const status=$('archiveStatus')
   try{
    status.textContent='מכין ערכה…'
-   const res=await fetch('kol_archive.py?v=13',{redirect:'error'})
+   const res=await fetch('kol_archive.py?v=14',{redirect:'error'})
    const body=await res.text()
    if(!res.ok||!body.startsWith('"""Kol archive runner.'))throw Error()
    const bytes=s=>new TextEncoder().encode(s)
@@ -82,7 +82,7 @@ exit /b 1
       .replace(' numpy av ||',' numpy av faster-whisper==1.2.1 ||')
    }
    const kit=await Promise.all(['kol_lab.py','kol_train.py','TRAINING.md','ARCHIVE.md','LAB.md'].map(async path=>{
-    const r=await fetch(path+'?v=13',{redirect:'error'})
+    const r=await fetch(path+'?v=14',{redirect:'error'})
     const s=await r.text()
     if(!r.ok||!s.startsWith(path.endsWith('.py')?'"""':'#'))throw Error()
     return [path,bytes(s)]
