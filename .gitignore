@@ -24,3 +24,11 @@ output/
 *.flac
 *.aac
 *.wma
+
+*.zip
+*.safetensors
+*.pt
+*.bin
+*.ckpt
+*.onnx
+*.parquet

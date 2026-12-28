@@ -314,10 +314,10 @@ function mono({channelData:c,sampleRate}){
  return a
 }
 const windows=AudioFlow.windows
-const heavyModel=m=>['ivrit','yit','ctfast','ctlarge','ctyi'].includes(m)
-const languageFor=m=>['ctzip','ctlarge','ctfast','zip','ivrit'].includes(m)?'he':['ctyi','yit'].includes(m)?'yi':null
-const choiceNames={ctzip:'Zipformer · מחשב',ctlarge:'Large · עברית',ctfast:'Turbo · מחשב',ctyi:'Turbo · יידיש',ivrit:'ivrit.ai',zip:'Zipformer',yit:'יידיש Turbo',base:'Base',tiny:'Tiny'}
-const downloadSize={ctzip:'73 מ״ב',ctlarge:'3.1 ג״ב',ctfast:'1.6 ג״ב',ctyi:'1.6 ג״ב',ivrit:'1.1 ג״ב',zip:'73 מ״ב',yit:'760 מ״ב',base:'80 מ״ב',tiny:'42 מ״ב'}
+const heavyModel=m=>['ivrit','yit','ctfast','ctlarge','ctyi','ctyifull'].includes(m)
+const languageFor=m=>['ctzip','ctlarge','ctfast','zip','ivrit'].includes(m)?'he':['ctyi','ctyifull','yit'].includes(m)?'yi':null
+const choiceNames={ctzip:'Zipformer · מחשב',ctlarge:'Large · עברית',ctfast:'Turbo · מחשב',ctyifull:'Large · יידיש',ctyi:'Turbo · יידיש',ivrit:'ivrit.ai',zip:'Zipformer',yit:'יידיש Turbo',base:'Base',tiny:'Tiny'}
+const downloadSize={ctzip:'73 מ״ב',ctlarge:'3.1 ג״ב',ctfast:'1.6 ג״ב',ctyifull:'3.1 ג״ב',ctyi:'1.6 ג״ב',ivrit:'1.1 ג״ב',zip:'73 מ״ב',yit:'760 מ״ב',base:'80 מ״ב',tiny:'42 מ״ב'}
 const modelSize=m=>choiceNames[m]+' · כ־'+downloadSize[m]
 function lockLanguage(){
  const lang=languageFor($('model').value)

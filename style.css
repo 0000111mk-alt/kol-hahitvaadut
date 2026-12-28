@@ -168,3 +168,21 @@ dialog p,dialog form{margin:14px 0}dialog h2{margin-bottom:18px}dialog label{dis
 #sourceMatches .flex{margin:8px auto 18px}
 #bookMenu textarea{width:100%;margin-block:10px}
 #archiveMode,#profileName{margin-block:8px}
+#qualityLab{width:min(740px,95%);overflow-wrap:anywhere}
+#labTabs{margin:14px 0;padding:5px;background:#f2f4fb;border-radius:14px}
+#labTabs button{flex:1;border:0;box-shadow:none;background:transparent}
+#labTabs [aria-pressed=true]{background:#fff;color:#423dc5;box-shadow:0 2px 5px #16265a12}
+#mixText:not(:empty){font-size:1.15rem;line-height:2;margin:12px 0;padding:14px;background:#f8f9fc;border:1px solid #e3e6f3;border-radius:12px}
+#mixText mark{background:#fff1c9;border-radius:4px;padding:2px}
+#mixText mark.picked{background:#dcf5eb}
+#mixRows>div,#eligible>label{border-bottom:1px solid var(--line);padding-block:10px}
+#mixRows button[aria-pressed=true]{background:#eeeefe;border-color:#6564d7;color:#322db5}
+.labFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:6px;margin-block:10px}
+.labFields label,.labFields input,.labFields select{display:block;width:100%;margin:0}
+.labFields input,.labFields select{margin-top:5px}
+#eligible{max-height:26dvh;overflow:auto;margin-block:12px}
+#eligible>label,#packPane .attest{display:flex;gap:8px;align-items:baseline;cursor:pointer}
+#packPane input[type=checkbox]{flex:none}
+#qualityLab small{display:block;line-height:1.65;margin:10px 0}
+#packPane .attest{margin-block:14px}
+#qualityLab [hidden],#archiveMenu [hidden]{display:none!important}

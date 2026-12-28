@@ -36,7 +36,7 @@ const LibraryLab=(()=>{
    sync()
   }).catch(warning)
  }
- const profiles={boost:['ctzip','','he'],parallel:['zip','','he'],context:['zip','','he'],triple:['zip','','he'],smart:['zip','ctlarge','he'],ctfast:['ctfast','','he'],ctlarge:['ctlarge','','he'],ctyi:['ctyi','','yi'],quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
+ const profiles={boost:['ctzip','','he'],parallel:['zip','','he'],context:['zip','','he'],triple:['zip','','he'],smart:['zip','ctlarge','he'],ctfast:['ctfast','','he'],ctlarge:['ctlarge','','he'],ctyifull:['ctyifull','','yi'],ctyi:['ctyi','','yi'],quality:['ivrit','zip','he'],fast:['zip','','he'],mixed:['zip','yit','he'],yiddish:['yit','','yi']}
  const settings=['primaryModel','otherModel','spoken']
  function configure(){
   if($('preset').value==='parallel')$('primaryModel').value=$('firstEngine').value
@@ -236,15 +236,17 @@ const LibraryLab=(()=>{
  }
  function lex(){
   const mode=$('lexView').value,s=norm($('lexSearch').value),host=$('lexList')
-  const approved=mode==='accepted'||mode==='rejected'
-  let list=mode==="learned"?learned.map(a=>({...a})):approved?[...decisions.values()].filter(d=>d.accept===(mode==='accepted')):Lexicon.rank(records.values(),mode==="words").filter(x=>!decisions.has(x.id)&&(mode!=='cross'||x.speakers.size>1))
+  const approved=['accepted','rejected','pending'].includes(mode)
+  let list=mode==="learned"?learned.map(a=>({...a})):approved?[...decisions.values()].filter(d=>d.accept===(mode==='pending'?null:mode==='accepted')):Lexicon.rank(records.values(),mode==="words").filter(x=>!decisions.has(x.id)&&(mode!=='cross'||x.speakers.size>1))
   if(s)list=list.filter(x=>norm(x.from+' '+x.to).includes(s))
   host.replaceChildren(node('p',list.length+' ביטויים בתצוגה · '+sharedTerms.length+' במילון המאושר'))
   for(const a of page($('lMore'),list,lPage,v=>{lPage=v;lex()})){
    const row=node('div','','flex entry')
    const label=node('div',a.from===a.to?a.to+' · כתיב מועדף':a.from+' ← '+a.to,'grow')
    row.append(label)
-   if(approved){
+   if(mode==='pending'){
+    row.append(button('אישור',()=>decision(a.id,a.from,a.to,true),'primary'),button('דחייה',()=>decision(a.id,a.from,a.to,false)))
+   }else if(approved){
     row.append(button('ביטול החלטה',()=>{decisions.delete(a.id);db('lexicon','delete',a.id).catch(warning);sync();lex()}))
    }else{
     label.append(node('small',a.n+' מופעים · '+a.files.size+' קבצים · '+a.speakers.size+' דוברים מסומנים · '+a.kind))
@@ -573,9 +575,10 @@ const LibraryLab=(()=>{
    for(const [from,to] of d.terms){
     const id=norm(from)+'|'+norm(to)
     if(decisions.has(id))continue
-    const rule={id,from,to,accept:true};decisions.set(id,rule);await db('lexicon','put',rule,id)
+    const rule={id,from,to,accept:d.proposed?null:true};decisions.set(id,rule);await db('lexicon','put',rule,id)
    }
-   sync();lex();$('dictionaryMsg').textContent='המילון נטען.'
+   if(d.proposed){$('lexView').value='pending';$('lexSearch').value='';lPage=0}
+   sync();lex();$('dictionaryMsg').textContent=d.proposed?'הצעות האימון נטענו במצב כבוי. עברו עליהן לפני הפעלה.':'המילון נטען.'
   }catch{$('dictionaryMsg').textContent='ייבוא המילון נכשל. בדקו שהקובץ הוא גיבוי מילון תקין.'}
  }
  $('cleanLab').onclick=async()=>{

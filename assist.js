@@ -1,6 +1,6 @@
 'use strict'
 const Assist=(()=>{
- const native=m=>['ctzip','ctfast','ctlarge','ctyi'].includes(m)
+ const native=m=>['ctzip','ctfast','ctlarge','ctyi','ctyifull'].includes(m)
  const vendors={gpt:'OpenAI',scribe:'ElevenLabs',groq:'Groq',groqfull:'Groq'}
  const dictionaries=[
   ['hermitdave/FrequencyWords/master/content/2018/he/he_50k.txt','0069e931eb1ca0aaf638ea806b0d9d5810d787c51ada944da564a2fb213af41d'],
@@ -62,7 +62,7 @@ const Assist=(()=>{
  }
  function hints(text,model){
   if(!$('useHints').checked)return ''
-  const prefix=model==='ctyi'?'אַ חסידישע פאַרברענגען. דער רבי, חסידות, מאמר, שיחה.':'התוועדות חסידית. הרבי, חסידות, מאמר, שיחה, פרשת השבוע, ספירת העומר.'
+  const prefix=['ctyi','ctyifull'].includes(model)?'אַ חסידישע פאַרברענגען. דער רבי, חסידות, מאמר, שיחה.':'התוועדות חסידית. הרבי, חסידות, מאמר, שיחה, פרשת השבוע, ספירת העומר.'
   const extra=[$('topic').value,...allSuggestions(text).map(x=>x.to),...allTerms().map(p=>p[1])].filter(x=>x&&!prefix.includes(x))
   return [prefix,...new Set(extra)].join(' ').slice(0,300)
  }

@@ -14,6 +14,7 @@ HOST = '127.0.0.1:18761'
 ORIGIN = 'https://0000111mk-alt.github.io'
 LOCAL = {'ctfast': ('whisper-large-v3-turbo-ct2', 'he', 1),
          'ctlarge': ('whisper-large-v3-ct2', 'he', 3),
+         'ctyifull': ('yi-whisper-large-v3-ct2', 'yi', 3),
          'ctyi': ('yi-whisper-large-v3-turbo-ct2', 'yi', 5)}
 CLOUD = {
     'gpt': ('OpenAI', 'https://api.openai.com/v1/audio/transcriptions', 'gpt-transcribe'),

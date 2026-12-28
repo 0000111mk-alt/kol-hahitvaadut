@@ -2,7 +2,9 @@
 import argparse
 import contextlib
 import hashlib
+import itertools
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -24,7 +26,8 @@ FILES = {
     'joiner.int8.onnx': '1d2c6d8e6dabc5eb52de52e95718e9bdfbffbfe7ead3808fb5ffd74e83bd9cae',
     'tokens.txt': 'e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a'}
 MODELS = {'large': ('whisper-large-v3-ct2', 'he'), 'turbo': ('whisper-large-v3-turbo-ct2', 'he'),
-          'yi': ('yi-whisper-large-v3-turbo-ct2', 'yi')}
+          'yi': ('yi-whisper-large-v3-turbo-ct2', 'yi'),
+          'yi-large': ('yi-whisper-large-v3-ct2', 'yi')}
 STOP = threading.Event()
 LOCAL = threading.local()
 HEAVY_LOCK = threading.Lock()
@@ -92,19 +95,53 @@ def zip_decode(model, samples):
     return text, marks if len(marks) == len(text.split()) else []
 
 
-def read_pcm(path):
+def select_stereo(pair, channel):
+    """Choose one channel for cancellation or a dead channel, otherwise preserve both."""
+    import numpy as np
+    left, right = pair
+    if channel == 'left':
+        return left
+    if channel == 'right':
+        return right
+    mix = (left + right) * .5
+    if channel == 'auto':
+        a, b = np.mean(pair**2, axis=1, dtype=np.float64)
+        strong = max(a, b)
+        if min(a, b) < .0025 * strong or np.mean(mix**2) < .16 * strong:
+            return left if a >= b else right
+    return mix
+
+
+def read_pcm(path, channel='mix'):
     import av
+    import numpy as np
     with av.open(str(path)) as container:
         if not container.streams.audio:
             raise ValueError('No audio stream')
-        resampler = av.AudioResampler(format='flt', layout='mono', rate=RATE)
-        for frame in container.decode(audio=0):
+        stereo = channel != 'mix' and container.streams.audio[0].codec_context.channels == 2
+        resampler = av.AudioResampler(format='fltp', layout='stereo' if stereo else 'mono', rate=RATE)
+        # Base auto choices on fixed half seconds, independent of codec packet sizes.
+        if stereo:
+            buf = np.empty((2, RATE // 2), dtype='float32')
+            used = 0
+        for frame in itertools.chain(container.decode(audio=0), [None]):
             if STOP.is_set():
                 return
             for block in resampler.resample(frame):
-                yield block.to_ndarray().reshape(-1)
-        for block in resampler.resample(None):
-            yield block.to_ndarray().reshape(-1)
+                pcm = block.to_ndarray()
+                if not stereo:
+                    yield pcm[0]
+                    continue
+                while pcm.shape[1]:
+                    n = min(buf.shape[1] - used, pcm.shape[1])
+                    buf[:, used:used+n] = pcm[:, :n]
+                    used += n
+                    pcm = pcm[:, n:]
+                    if used == buf.shape[1]:
+                        yield select_stereo(buf, channel).copy()
+                        used = 0
+        if stereo and used:
+            yield select_stereo(buf[:, :used], channel).copy()
 
 
 def windows(chunks, skip):
@@ -135,6 +172,104 @@ def windows(chunks, skip):
         yield buf[:filled].copy()
 
 
+def with_context(chunks, skip, margin):
+    """Carry raw left/right context separately. The core alone advances the checkpoint."""
+    import numpy as np
+    source = iter(chunks)
+    left = np.empty(0, dtype='float32')
+    while skip:
+        raw = next(source, None)
+        if raw is None:
+            if STOP.is_set():
+                return
+            raise ValueError('Saved position exceeds audio')
+        n = min(skip, len(raw))
+        if skip - n < margin:
+            left = np.concatenate((left, raw[:n]))[-margin:]
+        skip -= n
+        if n < len(raw):
+            source = itertools.chain([raw[n:]], source)
+    cores = windows(source, 0)
+    current = next(cores, None)
+    while current is not None:
+        following = next(cores, None)
+        right = following[:margin] if following is not None else current[:0]
+        yield current, (left, right)
+        left, current = current[-margin:], following
+
+
+def decode_core(model, samples, context, enhance, row):
+    """Assign a word to the half-open core containing its acoustic midpoint."""
+    import numpy as np
+    if context is None:
+        return zip_decode(model, samples)
+    left, right = context
+    if not len(left) and not len(right):
+        return zip_decode(model, samples)
+    combined = np.concatenate((condition(left, enhance), samples, condition(right, enhance)))
+    text, marks = zip_decode(model, combined)
+    words, trimmed = [], []
+    start, end = len(left), len(left) + len(samples)
+    for word, (a, b, weak) in zip(text.split(), marks):
+        if start <= (a+b)*8 < end:
+            words.append(word)
+            trimmed.append([max(0, round(a-start/16)), min(round(len(samples)/16), round(b-start/16)), weak])
+    if not words or len(marks) != len(text.split()):
+        # Without a safe alignment never borrow neighbouring words.
+        row['contextFallback'] = True
+        return zip_decode(model, samples)
+    return ' '.join(words), trimmed
+
+
+def condition(raw, enhance=False):
+    """Return a separate recognition signal. Do not mutate checkpoint or review inputs."""
+    import numpy as np
+    if not len(raw):
+        return raw
+    peak = float(np.max(np.abs(raw)))
+    if not enhance:
+        return raw * min(12, .65/peak) if 0 < peak < .22 else raw
+    # Subtract a centred moving average to suppress DC and low rumble, without delay.
+    width = 201
+    pad = np.pad(raw, width//2, mode='reflect')
+    sums = np.cumsum(np.pad(pad, (1, 0)), dtype=np.float64)
+    clean = raw - ((sums[width:] - sums[:-width]) / width).astype('float32')
+    # Bound gain by adjacent peaks. One click should not mute an entire quiet window.
+    size = RATE // 4
+    blocks = np.pad(clean, (0, -len(clean)%size)).reshape(-1, size)
+    peaks = np.max(np.abs(blocks), axis=1)
+    levels = np.sqrt(np.mean(blocks**2, axis=1))
+    gain = np.minimum(.88/np.maximum(peaks, 1e-6), np.clip(.075/np.maximum(levels, 1e-6), 1, 24))
+    edges = np.pad(gain, 1, mode='edge')
+    curve = np.minimum(edges[:-1], edges[1:])
+    factor = np.interp(np.arange(len(clean)), np.arange(len(curve))*size, curve)
+    return clean * factor.astype('float32')
+
+
+def acoustic(raw):
+    import numpy as np
+    if not len(raw) or not np.isfinite(raw).all():
+        raise ValueError('Invalid PCM')
+    mag = np.abs(raw)
+    peak = float(mag.max())
+    frames = np.pad(raw, (0, -len(raw)%800)).reshape(-1, 800)
+    rms = np.sqrt(np.mean(frames**2, axis=1, dtype=np.float64))
+    floor, high = np.percentile(rms, [10, 90])
+    db = lambda level: round(float(20*np.log10(max(level, 1e-6))), 1)
+    flags = []
+    if peak < .00001:
+        flags.append('silence')
+    elif high < .006:
+        flags.append('quiet')
+    elif floor > .008 and high < 2*floor and len(frames) >= 40:
+        flags.append('steady')
+    clipped = float(np.mean(mag >= .999))
+    if clipped > .001:
+        flags.append('clipping')
+    return {'peakDb': db(peak), 'p10Db': db(floor), 'p90Db': db(high),
+            'clipped': round(clipped, 5), 'flags': flags}
+
+
 def suspect(text, seconds, marks, aliases):
     if not text:
         return 'לא פוענח'
@@ -149,22 +284,47 @@ def suspect(text, seconds, marks, aliases):
     return ''
 
 
-def transcribe(samples, config):
+def prepare_row(raw, config):
     import numpy as np
+    primary = 'ct'+config.mode if config.mode in MODELS else 'zip'
+    row = {'engine': primary, 'acoustic': acoustic(raw)}
+    samples = condition(raw, getattr(config, 'enhance', False))
+    if 'silence' in row['acoustic']['flags'] or np.max(np.abs(samples)) < .00001:
+        row.update(a='[שמע חלש או שקט]', reason='שמע חלש או שקט')
+        if 'silence' not in row['acoustic']['flags']:
+            row['acoustic']['flags'].append('silence')
+    return row, samples
+
+
+def whisper_options(config):
+    return dict(language=config.lang, beam_size=1 if config.mode == 'turbo' else 5,
+                temperature=0.0, condition_on_previous_text=False, initial_prompt=config.prompt or None,
+                without_timestamps=True, no_speech_threshold=None, repetition_penalty=1.02)
+
+
+def attach_whisper(row, segments, length, config):
+    result = ' '.join(s.text.strip() for s in segments).strip()
+    if config.mode == 'review':
+        row.update(b=result or '[לא פוענח]', checkedLarge=True)
+    else:
+        row['a'] = result or '[לא פוענח]'
+        why = suspect(result, length/RATE, [], config.aliases)
+        if why:
+            row['reason'] = why
+    if any(getattr(s, 'no_speech_prob', 0) > .6 and getattr(s, 'avg_logprob', 0) < -1 for s in segments):
+        row.setdefault('reason', 'ייתכן שאין דיבור ברור')
+    return row
+
+
+def transcribe(samples, config, context=None):
     mode = config.mode
-    primary = 'zip' if mode in ('fast', 'beam', 'review', 'parallel') else 'ct'+mode
-    row = {'engine': primary}
-    if not np.isfinite(samples).all():
-        raise ValueError('Invalid PCM')
-    peak = float(np.max(np.abs(samples)))
-    if peak < .00001:
-        return dict(row, a='[שמע חלש או שקט]', reason='שמע חלש או שקט')
-    if peak < .22:
-        samples *= min(12, .65/peak)
-    if primary == 'zip':
+    row, samples = prepare_row(samples, config)
+    if 'a' in row:
+        return row
+    if row['engine'] == 'zip':
         if not hasattr(LOCAL, 'zip'):
             LOCAL.zip = load_zip(config.models, mode not in ('fast','parallel'))
-        text, marks = zip_decode(LOCAL.zip, samples)
+        text, marks = decode_core(LOCAL.zip, samples, context, getattr(config, 'enhance', False), row)
         if marks:
             row['marks'] = marks
             row['signal'] = {'weak': sum(mark[2] for mark in marks), 'count': len(marks)}
@@ -175,19 +335,38 @@ def transcribe(samples, config):
         if mode != 'review' or not why:
             return row
     with HEAVY_LOCK:
-        parts, _ = config.large.transcribe(samples, language=config.lang, beam_size=1 if mode=='turbo' else 5,
-                                           temperature=0.0, condition_on_previous_text=False,
-                                           initial_prompt=config.prompt or None,without_timestamps=True,
-                                           no_speech_threshold=None,repetition_penalty=1.02)
-        result = ' '.join(x.text.strip() for x in parts)
-    if mode == 'review':
-        row.update(b=result or '[לא פוענח]', checkedLarge=True)
-    else:
-        row.update(a=result or '[לא פוענח]')
-        why = suspect(result, len(samples)/RATE, [], config.aliases)
-        if why:
-            row['reason'] = why
-    return row
+        parts, _ = config.large.transcribe(samples, **whisper_options(config))
+        return attach_whisper(row, list(parts), len(samples), config)
+
+
+def transcribe_batch(chunks, config):
+    """Explicit clips for faster-whisper 1.2.1+. Never collapse silent slots or infer order."""
+    import numpy as np
+    prepared = [prepare_row(chunk, config) for chunk in chunks]
+    active = [(row, pcm) for row, pcm in prepared if 'a' not in row]
+    if active:
+        # Whole-second slots keep seek offsets exact. End points are in seconds, not samples.
+        stride = 28
+        audio = np.zeros(len(active)*stride*RATE, dtype='float32')
+        clips = []
+        outputs = [[] for _ in active]
+        for i, (_, pcm) in enumerate(active):
+            start = i*stride*RATE
+            audio[start:start+len(pcm)] = pcm
+            # The parser truncates seconds * RATE to int. Protect the last sample from rounding down.
+            clips.append(dict(start=i*stride, end=math.nextafter((start+len(pcm))/RATE, math.inf)))
+        segments, info = config.batched.transcribe(audio, clip_timestamps=clips, batch_size=config.batch_size,
+                                                   vad_filter=False, **whisper_options(config))
+        if info is not None and round(info.duration_after_vad*RATE) != sum(len(pcm) for _, pcm in active):
+            raise ValueError('Unexpected clip duration. Check faster-whisper version.')
+        for segment in segments:
+            index, offset = divmod(segment.seek, stride*config.large.frames_per_second)
+            if offset or not 0 <= index < len(active):
+                raise ValueError('Unexpected batched model seek offset')
+            outputs[index].append(segment)
+        for (row, pcm), parts in zip(active, outputs):
+            attach_whisper(row, parts, len(pcm), config)
+    return [row for row, _ in prepared]
 
 
 def connect(db):
@@ -205,6 +384,8 @@ CREATE INDEX IF NOT EXISTS pending ON jobs(batch,state,id);
 CREATE TABLE IF NOT EXISTS chunks(job INTEGER, start INTEGER, stop INTEGER, data TEXT NOT NULL,
  PRIMARY KEY(job,start)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS seen(batch TEXT, fingerprint TEXT, job INTEGER, PRIMARY KEY(batch,fingerprint));
+CREATE TABLE IF NOT EXISTS metrics(job INTEGER PRIMARY KEY, rows INTEGER, reviewed INTEGER,
+ silence INTEGER, quiet INTEGER, steady INTEGER, clipping INTEGER, fallback INTEGER);
 """
 
 
@@ -257,13 +438,19 @@ def atomic(path):
         temp.unlink(missing_ok=True)
 
 
+METRICS = ('rows', 'reviewed', 'silence', 'quiet', 'steady', 'clipping', 'fallback')
+
+
 def export(con, job, config):
     tag = f"{job['id']:08d}"
     folder = config.out / 'results' / tag[:5]
     folder.mkdir(exist_ok=True,parents=True)
     stem=tag+'-'+re.sub(r'[^\w .-]','_',Path(job['source']).stem)[:48]
+    totals = dict.fromkeys(METRICS, 0)
+    position = con.execute('SELECT position FROM jobs WHERE id=?', (job['id'],)).fetchone()[0]
     with atomic(folder/(stem+'.json')) as js, atomic(folder/(stem+'.txt')) as txt, atomic(folder/(stem+'.srt')) as srt:
         meta={'name':Path(job['source']).name,'dict':[],'alt':('ivrit.ai '+config.check_model.title() if config.mode=='parallel' else 'ivrit.ai Large'),'mode':config.mode}
+        meta['audioSettings'] = audio_settings(config)
         js.write(json.dumps(meta,ensure_ascii=False)[:-1]+',"rows":[')
         expected=0
         for i, block in enumerate(con.execute('SELECT * FROM chunks WHERE job=? ORDER BY start',(job['id'],)),1):
@@ -272,13 +459,23 @@ def export(con, job, config):
             expected=block['stop']
             js.write((',' if i>1 else '')+block['data'])
             row=json.loads(block['data'])
+            if row.get('reviewState') in ('group', 'pending'):
+                raise ValueError('Review still pending')
+            totals['rows'] += 1
+            totals['reviewed'] += int('b' in row)
+            totals['fallback'] += int(bool(row.get('contextFallback')))
+            for flag in row.get('acoustic', {}).get('flags', []):
+                totals[flag] += 1
             t=timestamp(block['start'])
             content=row.get('text',row['a'])
             txt.write(f"[{t[:8]}] {content}\n\n")
             srt.write(f"{i}\n{t} --> {timestamp(expected)}\n{content}\n\n")
         if not expected:
             raise ValueError('Empty audio')
-        js.write(']}')
+        if position != expected:
+            raise ValueError('Missing transcript tail')
+        js.write('],"metrics":'+json.dumps(totals)+'}')
+    return totals
 
 
 def version(path):
@@ -313,11 +510,25 @@ def review_risk(row):
     return signal.get('weak',0)/max(1,signal.get('count',0)) + (0.12 if row.get('reason') else 0)
 
 
+def needs_review(row):
+    """Adaptive mode may select no clips or several adjacent clips."""
+    flags = row.get('acoustic', {}).get('flags', [])
+    if 'silence' in flags or row['a'] == '[שמע חלש או שקט]':
+        return False
+    if flags:
+        row.setdefault('reason', 'איכות שמע לבדיקה')
+    if row.get('contextFallback'):
+        row.setdefault('reason', 'גבול מילים לבדיקה')
+    if review_risk(row) >= .16:
+        row.setdefault('reason', 'מילים בספק בזיהוי הקולי')
+    return bool(row.get('reason') or row['a'] == '[לא פוענח]')
+
+
 def compare_audio(chunk,config):
-    import numpy as np
-    if max(abs(float(chunk.min())),abs(float(chunk.max()))) < .001:
+    chunk = condition(chunk, getattr(config, 'enhance', False))
+    if max(abs(float(chunk.min())),abs(float(chunk.max()))) < .00001:
         return ''
-    parts,_=config.large.transcribe(chunk,language='he',beam_size=3 if config.check_model=='large' else 1,
+    parts,_=config.large.transcribe(chunk,language=MODELS[config.check_model][1],beam_size=3 if config.check_model=='large' else 1,
         initial_prompt=config.prompt,temperature=0.0,condition_on_previous_text=False,
         without_timestamps=True,no_speech_threshold=None,repetition_penalty=1.02)
     return ' '.join(p.text.strip() for p in parts)[:4000]
@@ -347,7 +558,7 @@ class ReviewPipeline:
         self.pending=None
         row['b']=text or '[לא פוענח]'
         row['reviewState']='done'
-        row['reviewer']='ctlarge' if self.cfg.check_model=='large' else 'ctfast'
+        row['reviewer']={'large':'ctlarge', 'turbo':'ctfast', 'yi':'ctyi'}[self.cfg.check_model]
         if self.cfg.adopt and accept_draft(row['a'],text):
             row['text']=row['machineDraft']=text
         if row['b']!=row['a']:
@@ -378,6 +589,11 @@ class ReviewPipeline:
             self.pending=pos,row,self.cfg.executor.submit(compare_audio,samples,self.cfg)
 
     def push(self,pos,row,chunk):
+        if getattr(self.cfg, 'adaptive', False) and row.get('reviewState') != 'pending':
+            row['reviewState'] = 'pending' if needs_review(row) else 'skipped'
+            self.write(pos, row)
+            if row['reviewState'] == 'skipped':
+                return
         if row.get('reviewState')=='pending':
             self.settle()
             if not STOP.is_set():
@@ -394,6 +610,29 @@ class ReviewPipeline:
             with self.con:
                 self.con.execute("""UPDATE jobs SET uncertain=(SELECT count(*) FROM chunks
                     WHERE job=? AND json_extract(data,'$.reason') IS NOT NULL) WHERE id=?""",(self.job,self.job))
+
+
+def primary_rows(chunks, start, position, config):
+    margin = getattr(config, 'overlap_ms', 0)*16
+    if margin:
+        source = with_context(chunks, start, margin)
+    else:
+        source = ((chunk, None) for chunk in windows(chunks, start))
+    size = getattr(config, 'batch_size', 1)
+    if size > 1:
+        # Only direct CT2 runs batch. New rows commit individually after a successful pass.
+        while not STOP.is_set():
+            group = [chunk for chunk, _ in itertools.islice(source, size)]
+            if not group or STOP.is_set():
+                return
+            yield from zip(group, transcribe_batch(group, config), strict=True)
+        return
+    for chunk, context in source:
+        if STOP.is_set():
+            return
+        row = transcribe(chunk, config, context) if start >= position else None
+        yield chunk, row
+        start += len(chunk)
 
 
 def process(con,job,config):
@@ -420,7 +659,8 @@ def process(con,job,config):
                    AND json_extract(data,'$.reviewState') IN ('pending','group')''',(ident,)).fetchone()[0]
         if pending is not None:
             start=pending
-    for chunk in windows(read_pcm(path),start):
+    chunks = read_pcm(path, getattr(config, 'channel', 'mix'))
+    for chunk, row in primary_rows(chunks, start, pos, config):
         if STOP.is_set():
             return
         if start<pos:
@@ -432,7 +672,6 @@ def process(con,job,config):
                 lane.push(start,row,chunk)
             start+=len(chunk)
             continue
-        row=transcribe(chunk,config)
         if lane:
             row['reviewState']='group'
         pos=save_row(con,ident,pos,len(chunk),row)
@@ -450,8 +689,9 @@ def process(con,job,config):
         return
     if version(path)!=job['version']:
         raise ValueError('File changed while decoding')
-    export(con,job,config)
+    totals = export(con, job, config)
     with con:
+        con.execute('INSERT OR REPLACE INTO metrics VALUES(?,?,?,?,?,?,?,?)', (ident, *totals.values()))
         con.execute("UPDATE jobs SET state='done' WHERE id=?",(ident,))
     print(f"#{ident} saved | {timestamp(pos)}",flush=True)
 
@@ -486,7 +726,11 @@ def summary(con,config):
         samples+=duration
         uncertain+=doubts
     elapsed=time.monotonic()-config.start
+    fields = ','.join('coalesce(sum(m.'+key+'),0)' for key in METRICS)
+    totals = con.execute('SELECT '+fields+' FROM jobs j JOIN metrics m ON m.job=j.id WHERE j.batch=?',
+                         (config.batch,)).fetchone()
     return dict(format='kol-status-1',counts=counts,hours=samples/RATE/3600,review=uncertain,
+                completedMetrics=dict(zip(METRICS, totals)), audioSettings=audio_settings(config),
                 seconds=config.samples/RATE,elapsed=elapsed,mode=config.mode,speed=config.samples/RATE/max(.01,elapsed))
 
 
@@ -515,14 +759,28 @@ def exclusive(folder):
         yield
 
 
+def audio_settings(config):
+    return dict(channel=getattr(config, 'channel', 'mix'), enhance=getattr(config, 'enhance', False),
+                overlapMs=getattr(config, 'overlap_ms', 0), adaptive=getattr(config, 'adaptive', False),
+                batchSize=getattr(config, 'batch_size', 1))
+
+
 def main():
     parser=argparse.ArgumentParser(description='Kol | local archive transcription')
     parser.add_argument('source',type=Path)
     parser.add_argument('out',type=Path)
-    parser.add_argument('--mode',choices=['fast','beam','review','parallel','large','turbo','yi'],default='fast')
+    parser.add_argument('--mode',choices=['fast','beam','review','parallel',*MODELS],default='fast')
     parser.add_argument('--workers',type=int,choices=range(1,9),default=2)
     parser.add_argument('--cuda',action='store_true')
-    parser.add_argument('--check-model',choices=['turbo','large'],default='turbo')
+    parser.add_argument('--channel', choices=['mix', 'auto', 'left', 'right'], default='mix',
+                        help='Stereo only. auto avoids phase cancellation and dead channels')
+    parser.add_argument('--enhance', action='store_true', help='Reduce rumble and apply bounded local gain')
+    parser.add_argument('--overlap-ms', type=int, default=0, metavar='0..1000',
+                        help='Add speech context on both sides of Zipformer windows')
+    parser.add_argument('--adaptive', action='store_true', help='Compare risky rows instead of fixed groups in parallel mode')
+    parser.add_argument('--batch-size', type=int, default=1, choices=range(1,17),
+                        help='Simultaneous clips in direct turbo, large, yi or yi-large mode (faster-whisper 1.2.1)')
+    parser.add_argument('--check-model',choices=['turbo','large','yi'],default='turbo')
     parser.add_argument('--every',type=int,choices=[1,2,4,8],default=4)
     parser.add_argument('--adopt',action='store_true')
     parser.add_argument('--local-model',type=Path,help='Existing local CT2 folder')
@@ -547,6 +805,12 @@ def main():
         finally:
             root.destroy()
     c=parser.parse_args(args)
+    if c.adaptive and c.mode != 'parallel':
+        parser.error('--adaptive requires --mode parallel')
+    if not 0 <= c.overlap_ms <= 1000 or (c.overlap_ms and c.mode in MODELS):
+        parser.error('--overlap-ms requires 0..1000 and a Zipformer primary')
+    if c.batch_size > 1 and c.mode not in MODELS:
+        parser.error('--batch-size > 1 requires --mode large, turbo, yi or yi-large')
     c.source,c.out=c.source.resolve(),c.out.resolve()
     if not c.source.is_dir() or c.out.is_relative_to(c.source):
         parser.error('Choose a source directory and a dedicated output directory outside the source.')
@@ -554,18 +818,21 @@ def main():
     c.db=c.out/'archive.sqlite3'
     if not c.db.exists() and any(c.out.iterdir()):
         parser.error('Choose an empty output folder or the original archive output.')
-    c.prompt='התוועדות חסידית. הרבי, חסידות, מאמר, שיחה.' if c.mode!='yi' else 'אַ חסידישע פאַרברענגען. דער רבי.'
+    yiddish = c.mode in ('yi', 'yi-large') or (c.mode == 'parallel' and c.check_model == 'yi')
+    c.prompt='אַ חסידישע פאַרברענגען. דער רבי.' if yiddish else 'התוועדות חסידית. הרבי, חסידות, מאמר, שיחה.'
     c.aliases=['חסידס','שיחס','ספירס','שחרס','יחידס','התוועדוס','ליקוטי סיכס','פרשס']
     if c.dictionary:
         data=json.loads(c.dictionary.read_text(encoding='utf-8-sig'))
-        if data.get('format')!='kol-dictionary-1':
+        if data.get('format')!='kol-dictionary-1' or data.get('proposed'):
             parser.error('Use a Kol shared dictionary export')
         pairs=data['terms'][:2000]
         c.aliases.extend(a for a,b in pairs if a and len(a)<100)
         c.prompt+=' '+', '.join(b for a,b in pairs)[:240]
     settings=[1,str(c.source),c.mode,c.aliases,c.prompt]
     if c.mode=='parallel':
-        settings.extend([c.every,c.check_model,c.adopt])
+        settings.extend([None if c.adaptive else c.every,c.check_model,c.adopt])
+    if c.channel != 'mix' or c.enhance or c.overlap_ms or c.adaptive or c.batch_size > 1:
+        settings.append(audio_settings(c))
     if c.local_model:
         if not (c.local_model/'model.bin').is_file():
             parser.error('Missing model.bin in local model folder')
@@ -589,6 +856,9 @@ def main():
             model,c.lang=MODELS[c.check_model if c.mode=='parallel' else 'large' if c.mode=='review' else c.mode]
             c.large=WhisperModel(str(c.local_model) if c.local_model else 'ivrit-ai/'+model,device='cuda' if c.cuda else 'cpu',
                                  compute_type='float16' if c.cuda else 'int8',cpu_threads=4)
+            if c.batch_size > 1:
+                from faster_whisper import BatchedInferencePipeline
+                c.batched = BatchedInferencePipeline(model=c.large)
         workers=c.workers if c.mode in ('fast','beam','review','parallel') else 1
         with ThreadPoolExecutor(max_workers=1) as c.executor, ThreadPoolExecutor(max_workers=workers) as pool:
             futures=[pool.submit(worker,c) for _ in range(workers)]

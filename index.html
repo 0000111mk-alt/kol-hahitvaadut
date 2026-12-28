@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin"><title>קול ההתוועדות · תמלול והגהה</title>
-<link rel="stylesheet" href="style.css?v=12"></head>
+<link rel="stylesheet" href="style.css?v=13"></head>
 <body>
 <header><div class="wrap flex">
 <div class="brand flex"><span class="logo"><svg aria-hidden="true" class="ic i-wave" viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 2v20M14 8v8M18 4v16M22 10v4"/></svg></span>קול ההתוועדות</div>
@@ -31,7 +31,7 @@
 <div id="options">
 <div class="fields">
 <label><svg aria-hidden="true" class="ic i-wave" viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 2v20M14 8v8M18 4v16M22 10v4"/></svg>מסלול תמלול
-<select id="preset" class="grow"><option value="boost">עברית · מהיר במחשב עם מילון</option><option value="parallel">עברית · בדיקה ממוקדת במקביל</option><option value="smart" selected>עברית · מהיר ובדיקת ספקות</option><option value="triple">עברית · שלוש האזנות בדפדפן</option><option value="quality">עברית · השוואת שני מנועים</option><option value="context">עברית · מהיר עם מילון חסידי</option><option value="fast">עברית · מהיר ללא תיקונים</option><option value="mixed">עברית ויידיש · שני נוסחים</option><option value="yiddish">יידיש · מנוע ייעודי</option><option value="ctfast">עברית · Turbo במחשב</option><option value="ctlarge">עברית · Large במחשב</option><option value="ctyi">יידיש · Turbo במחשב</option><option value="custom">בחירה ידנית</option></select></label>
+<select id="preset" class="grow"><option value="boost">עברית · מהיר במחשב עם מילון</option><option value="parallel">עברית · בדיקה ממוקדת במקביל</option><option value="smart" selected>עברית · מהיר ובדיקת ספקות</option><option value="triple">עברית · שלוש האזנות בדפדפן</option><option value="quality">עברית · השוואת שני מנועים</option><option value="context">עברית · מהיר עם מילון חסידי</option><option value="fast">עברית · מהיר ללא תיקונים</option><option value="mixed">עברית ויידיש · שני נוסחים</option><option value="yiddish">יידיש · מנוע ייעודי</option><option value="ctfast">עברית · Turbo במחשב</option><option value="ctlarge">עברית · Large במחשב</option><option value="ctyi">יידיש · Turbo במחשב</option><option value="ctyifull">יידיש · Large במחשב</option><option value="custom">בחירה ידנית</option></select></label>
 <label><svg aria-hidden="true" class="ic i-time" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"/></svg>היקף לכל הקלטה<select id="span"><option value="84">דגימה של 84 שניות</option><option value="28">דגימה של 28 שניות</option><option value="280">4:40 דקות ראשונות</option><option value="0">הקלטה מלאה</option></select></label>
 <button id="tuning" class="bare" aria-expanded="false" aria-controls="advanced"><svg aria-hidden="true" class="ic i-tune" viewBox="0 0 24 24"><path d="M3 6h5m5 0h8M3 17h9m5 0h4M13 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg>מתקדם</button>
 <button class="primary run" id="batchStart" disabled><svg aria-hidden="true" class="ic i-play" viewBox="0 0 24 24"><path d="M6 4a1 1 0 0 1 1.5-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 6 20Z"/></svg>התחלת תמלול</button>
@@ -44,8 +44,8 @@
 </div><div id="advanced" hidden><div class="settings">
 <label>שם הדובר לקבצים חדשים<input id="group" list="voiceNames" autocomplete="off" placeholder="אפשר להשאיר ריק" maxlength="70"></label>
  
- <label>מנוע ראשי<select id="primaryModel"><option value="ctzip">Zipformer במחשב · ערכת ארכיון</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="zip">Zipformer · עברית מהירה</option><option value="yit">יידיש · Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option><option value="ctfast">ivrit.ai Turbo · במחשב</option><option value="ctlarge">ivrit.ai Large · במחשב</option><option value="ctyi">יידיש Turbo · במחשב</option></select></label>
- <label>מנוע להשוואה<select id="otherModel"><option value="">מנוע יחיד</option><option value="zip">Zipformer · עברית מהירה</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="yit">יידיש · Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option><option value="ctfast">ivrit.ai Turbo · במחשב</option><option value="ctlarge">ivrit.ai Large · במחשב</option><option value="ctyi">יידיש Turbo · במחשב</option></select></label>
+ <label>מנוע ראשי<select id="primaryModel"><option value="ctzip">Zipformer במחשב · ערכת ארכיון</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="zip">Zipformer · עברית מהירה</option><option value="yit">יידיש · Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option><option value="ctfast">ivrit.ai Turbo · במחשב</option><option value="ctlarge">ivrit.ai Large · במחשב</option><option value="ctyi">יידיש Turbo · במחשב</option><option value="ctyifull">יידיש · Large במחשב</option></select></label>
+ <label>מנוע להשוואה<select id="otherModel"><option value="">מנוע יחיד</option><option value="zip">Zipformer · עברית מהירה</option><option value="ivrit">ivrit.ai Turbo · עברית</option><option value="yit">יידיש · Turbo</option><option value="base">Whisper Base</option><option value="tiny">Whisper Tiny</option><option value="ctfast">ivrit.ai Turbo · במחשב</option><option value="ctlarge">ivrit.ai Large · במחשב</option><option value="ctyi">יידיש Turbo · במחשב</option><option value="ctyifull">יידיש · Large במחשב</option></select></label>
  <label>שפה ל־Tiny ול־Base<select id="spoken"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
  <label>במקביל<select id="slots"><option value="1">קובץ אחד</option><option value="2">2 קבצים</option><option value="3">3 קבצים</option></select></label>
 
@@ -70,7 +70,7 @@
 <div id="info" role="status"></div><div class="flex" id="running" hidden><progress id="progress"></progress><button id="stop">עצירה ושמירת ההתקדמות</button></div>
 <audio id="audio"></audio></section>
 
-<div class="flex tools"><button class="primary" id="checkAI">בדיקת ספקות · AI</button><button id="speakerEdit">שיוך דובר</button><button id="measure">מדידת דיוק</button><button id="connect">חיבור הקלטה</button><button data-show="recognize">תמלול ובדיקת קטע</button><button id="fromEditor">לימוד מהתמליל</button></div>
+<div class="flex tools"><button class="primary" id="checkAI">בדיקת ספקות · AI</button><button id="speakerEdit">שיוך דובר</button><button id="labOpen" class="soft">מעבדת דיוק</button><button id="measure">מדידת דיוק</button><button id="connect">חיבור הקלטה</button><button data-show="recognize">תמלול ובדיקת קטע</button><button id="fromEditor">לימוד מהתמליל</button></div>
 <div class="reviewSummary flex"><div class="grow"><b id="reviewTitle"></b><small id="reviewMeta"></small></div><button id="priority">מה לבדוק קודם?</button><button id="goRisk" class="soft">לספק הבא ←</button><button id="flag">סימון לחזרה</button></div>
 <div class="layout"><aside><div class="sidehead"><div class="flex"><h2 class="grow">קטעי התמליל</h2><span id="counter"></span></div><div class="flex"><input id="search" placeholder="חיפוש בטקסט" type="search" aria-label="חיפוש בטקסט"><select id="filter" aria-label="סינון קטעים"><option value="all">הכול</option><option value="flag">סימנתי לחזרה</option><option value="todo">טרם אושרו</option><option value="diff">מחלוקות</option><option value="gap">חוסרים</option><option value="review">לבדיקה ממוקדת</option><option value="assisted">הצעות בדיקה</option><option value="ideas">הצעות</option><option value="ok">אושרו</option></select></div><progress id="approval"></progress></div><div id="list"></div></aside>
 <section class="desk" id="writing">
@@ -127,7 +127,7 @@
 <dialog id="teachDialog"><h2>מה לשמור במילון האישי?</h2><p>סמנו רק שיבושים שחוזרים על עצמם. המערכת תציע תיקון במקומות דומים ותשתמש ברמז בהאזנות נוספות. הטקסט בקטעים אחרים נשאר ללא שינוי.</p><label id="onlyVoice" hidden><input type="checkbox" id="onlyVoiceCheck">שמירה רק לדובר המשויך</label><div id="teachable"></div><p role="status" id="teachNote"></p><button class="primary" id="teachSave">שמירת הביטויים שסימנתי</button></dialog>
 <dialog id="dictionary"><h2>מילון</h2><div class="tabs flex"><button id="sharedTab" aria-pressed="true">למידה מהקלטות</button><button id="personalTab" aria-pressed="false">מילון אישי</button></div>
 <p id="dictionaryMsg" role="status"></p><div id="shared">
- <div class="flex"><select id="lexView"><option value="new">הצעות חדשות</option><option value="learned">נלמד מהאוסף</option><option value="cross">מספר דוברים</option><option value="words">מילים חוזרות</option><option value="accepted">אושרו</option><option value="rejected">נדחו</option></select><input type="search" placeholder="חיפוש ביטוי" id="lexSearch" aria-label="חיפוש ביטוי"></div>
+ <div class="flex"><select id="lexView"><option value="new">הצעות חדשות</option><option value="learned">נלמד מהאוסף</option><option value="cross">מספר דוברים</option><option value="words">מילים חוזרות</option><option value="pending">הצעות מאימון</option><option value="accepted">אושרו</option><option value="rejected">נדחו</option></select><input type="search" placeholder="חיפוש ביטוי" id="lexSearch" aria-label="חיפוש ביטוי"></div>
  <details><summary>איך נלמדות מילים?</summary><p>בראש הרשימה מופיעות הצעות שחזרו אצל כמה דוברים. בתצוגת ״מילים חוזרות״ מוצעות מילים ארוכות שנמצאו בשני נוסחים בשתי הקלטות לפחות. אפשר לאשר כתיב מועדף להצעות לפי דמיון פונטי. גם שני מנועים עלולים לטעות יחד. רק אישור מפורש מוסיף ערך למילון המשותף לכל העבודות בדפדפן זה. האישור לא משנה תמלילים קיימים ולא מאמן מחדש את המודל.</p></details>
  <div class="runbar"><div class="flex"><strong id="learnCount" class="grow"></strong><label><input type="checkbox" id="autoLearn" checked> הצגה בעורך</label></div>
 <details><summary>הצעות מהאוסף</summary><p>בתצוגת ״נלמד מהאוסף״ תראו מחלוקות בין נוסחים שיש להן כתיב נתמך בשני מקורות נוספים לפחות. לחצו על ״הקשר ושמע״ לבדיקת הדוגמאות. בעורך הן מסומנות ״מהאוסף״. הצעות אלה יכולות להשתנות כשמוסיפים או מסירים הקלטות. הן לא משנות טקסט בעצמן.</p></details></div>
@@ -139,6 +139,34 @@
 <label>שפה <select id="language"><option value="he">עברית</option><option value="yi">יידיש</option></select></label>
 <p id="singleNote"></p><p>גם הקלטות באורך שעות נקראות בחלקים בפורמטים נתמכים. מומלץ להתחיל בבדיקה של 28 שניות. תמלול מלא מחליף את העבודה הנוכחית לאחר קבלת התוצאה הראשונה. אפשר לעצור בין קטעים ולהמשיך עם אותו קובץ. השאירו את הלשונית פתוחה בזמן הריצה.</p><div class="flex"><button id="trial">בדיקת פתיחה</button><button class="primary" id="start">התחלה מההתחלה</button><button id="resume">המשך תמלול</button><button id="recheck">השוואת הקטע הנבחר</button></div></dialog>
 <dialog id="priorities"><h2>מה לבדוק קודם?</h2><p>עד 12 קטעים שטרם אושרו. סימונים ידניים וחוסרים קודמים. אחריהם מופיעים קטעים עם שיעור גבוה של חלופות קרובות בזיהוי. זהו רמז בלבד. טעויות אפשריות גם במילים שלא סומנו.</p><div id="ranked"></div></dialog>
+<dialog id="qualityLab">
+<h2>מעבדת דיוק</h2>
+<p id="labNote"></p>
+<div class="flex" id="labTabs"><button id="combine">השוואה מילה במילה</button><button id="preparePack">דוגמאות מאומתות</button></div>
+<section id="mixPane">
+<p id="mixStatus" role="status"></p>
+<div id="mixText"></div>
+<div class="flex"><button id="adoptMix" class="primary">העברת הטיוטה לעורך</button><button id="testMix">מדידת דיוק</button></div>
+<small>רק מילים שהופיעו בפענוחים. צבע מדגיש מחלוקת. המילון, קטעים שאושרו ומקורות מקומיים מסייעים בדירוג. גם הסכמה עלולה להטעות. בדקו שמות, מספרים ושלילה.</small>
+<div id="mixRows"></div>
+</section>
+<section id="packPane" hidden>
+<p>אשרו קטעים בעורך אחרי האזנה ובחרו מהם דוגמאות. כל חבילה שייכת לאירוע אחד, לדובר אחד ולשימוש אחד. כל העותקים של אותו אירוע חייבים לקבל אותו מזהה ואותו שימוש.</p>
+<div class="labFields">
+<label>מזהה האירוע<input id="labGroup" maxlength="100" placeholder="למשל תאריך ומקום"></label>
+<label>כינוי הדובר<input id="labSpeaker" maxlength="70" placeholder="ללא פרטים אישיים"></label>
+<label>שפה<select id="labLang"><option value="he">עברית</option><option value="yi">יידיש</option><option value="mixed">מעורב</option></select></label>
+<label>שימוש<select id="labSplit"><option value="test">מבחן שמור</option><option value="dev">פיתוח וכיול</option><option value="train">אימון</option></select></label>
+</div>
+<div id="eligible"></div>
+<div class="flex"><button id="pickBatch">בחירת מקבץ</button><button id="clearBatch" class="bare">ניקוי בחירה</button><span id="clipStats"></span></div>
+<label class="attest"><input type="checkbox" id="labVerified"> האזנתי לכל קטע שנבחר ווידאתי שהתמליל נאמן לשמע ושהדובר והשפה נכונים.</label>
+<label class="attest"><input type="checkbox" id="labRights"> יש לי רשות לשמור את הדוגמאות ולהשתמש בהן למטרה שבחרתי, לרבות אימון אם נבחר.</label>
+<button id="packExport" class="primary">הורדת חבילה פרטית</button>
+<p id="packMsg" role="status"></p>
+<small>עד 20 דקות בחבילה. קובץ ZIP מכיל שמע, טקסט ופרטי סיווג. שמרו אותו מחוץ ל־GitHub. לא נשלח דבר למנוע תמלול. בחיבור Drive נקרא השמע שנבחר.</small>
+</section>
+</dialog>
 <dialog id="accuracy"><h2>מדידת דיוק בקטע הנוכחי</h2>
 <p>האזינו לקטע והקלידו בדיוק את הנאמר, כולל חזרות. שמרו על כתיב אחיד של מספרים ושמות. הטקסט כאן זמני ונמחק בסגירה.</p>
 <label for="reference">נוסח ייחוס</label><textarea rows="5" id="reference" maxlength="4500"></textarea>
@@ -148,7 +176,18 @@
 <p>לארכיון של מאות קבצים ומעלה. התוכנה פועלת בנפרד מהדפדפן ושומרת התקדמות אחרי כל קטע. אפשר לסגור את האתר.</p>
 <ol><li>ב־Windows התקינו Python 3.12 עם המפעיל py.</li><li>חלצו את כל הקבצים. להפעלת תיקייה בנפרד לחצו על start.cmd. לחיבור ישיר לאתר לחצו על connect.cmd. בהפעלה הראשונה ירדו ספריות Python ומודל Zipformer בעברית (כ־73 מ״ב למודל).</li><li>בחרו תיקיית שמע במחשב ותיקייה ריקה נפרדת לפלט. לחידוש בחרו שוב באותן תיקיות. לעצירה לחצו Ctrl+C פעם אחת והמתינו לסיום השמירה.</li></ol>
 <p>התוצאות בתיקיית results כוללות TXT, כתוביות SRT וקובץ JSON שאפשר לפתוח בעורך כאן. אין העלאת הקלטות או שימוש במפתח. תיקיית הפלט מכילה גם מידע פרטי על נתיבי הקבצים.</p>
-<label>מסלול בערכת המחשב<select id="archiveMode"><option value="fast">מהיר בלבד</option><option value="turbo">בדיקת אחד מארבעה ב־Turbo</option><option value="large">בדיקת אחד מארבעה ב־Large</option></select></label><small>בבדיקה חוזרת יורדים גם faster-whisper ומשקלים נוספים של כ־1.6 או 3.1 ג״ב. קובץ JSON מכיל את שני הנוסחים. קובצי הטקסט נשארים בנוסח הראשון.</small><div class="flex"><button id="archiveDownload" class="primary">הורדת ערכת ארכיון</button><a href="kol_archive.py?v=12" download>קוד Python</a></div><p role="status" id="archiveStatus"></p></dialog>
+<label>מסלול בערכת המחשב<select id="archiveMode"><option value="fast">מהיר בעברית · Zipformer</option><option value="turbo">עברית עם בדיקה ב־Turbo</option><option value="large">עברית עם בדיקה ב־Large</option><option value="cross">עברית עם בדיקה ביידיש</option><option value="heFull">כל ההקלטה בעברית · Large</option><option value="yi">כל ההקלטה ביידיש · Turbo</option><option value="yi-large">כל ההקלטה ביידיש · Large</option></select></label>
+<div class="labFields">
+<label>ערוצי שמע<select id="labChannel"><option value="mix">שילוב רגיל</option><option value="auto">זיהוי ערוץ חלש או הפוך</option><option value="left">שמאל</option><option value="right">ימין</option></select></label>
+<label id="riskField" hidden>בדיקה נוספת<select id="risk"><option value="adaptive">עדיפות לקטעים חשודים</option><option value="fixed">אחד מכל ארבעה</option><option value="all">כל קטע</option></select></label>
+<label id="batchField" hidden>מספר קטעים במקביל<select id="labBatch"><option>1</option><option>2</option><option>4</option><option>8</option></select></label>
+</div>
+<label id="marginField"><input id="labMargin" type="checkbox"> תוספת הקשר של חצי שנייה בגבולות הקטע</label>
+<label><input id="labEnhance" type="checkbox"> הפחתת רחש נמוך ואיזון עוצמה</label>
+<label id="gpuField" hidden><input id="labGpu" type="checkbox"> שימוש בכרטיס NVIDIA עם CUDA מותקן</label>
+<p id="kitInfo"></p>
+<small>הערכה כוללת גם כלי התאמה לתמליל מקביל, איחוד חבילות ואימון מקומי. אימון דורש הפעלה נפרדת ומפורשת. ההגדרות כאן חלות על start.cmd בלבד.</small>
+<div class="flex"><button id="archiveDownload" class="primary">הורדת ערכת ארכיון</button><a href="kol_archive.py?v=12" download>קוד Python</a></div><p role="status" id="archiveStatus"></p></dialog>
 <dialog id="help"><h2>איך מתחילים?</h2><details><summary>האזנה למילים והשוואה מהירה</summary><p>בקטעי Zipformer חדשים לחצו על מילה לשמיעתה. זמני המילים משוערים. כתום מסמן חלופה, התלבטות או הצעת מילון. ״החלפה״ מתקנת רק ביטוי אחד. אם המיקום כבר השתנה, ערכו ידנית. סמנו קטע לחזרה או אשרו והמשיכו. לאחר החלפת הקלטה בתור, טיוטת ההגהה חוזרת עם פתיחת הקובץ בעורך. ייצאו גיבוי לפני ניקוי אחסון או איפוס.</p><p>המסלול המשולש בוחן את אותו שמע בקצבים שונים באותו מנוע. הסכמה בין ההאזנות אינה הוכחה לדיוק. כאשר Large מחובר הוא ממשיך לשמש במסלול המהיר לבדיקת ספקות.</p></details><ol><li>גררו הקלטות, בחרו קבצים מהמחשב או פתחו את Google Drive. כדי להוסיף דובר לכל הקבצים החדשים פתחו ״מתקדם״ לפני הבחירה.</li><li>בחרו שפה ומסלול. במסלול המהיר עם בדיקת ספקות, Zipformer מתמלל את ההקלטה ו־Large בודק קטעים שסומנו אם חיברתם את המנוע המקומי. אפשר גם לפתוח ״בדיקת ספקות · AI״ בעורך. בהשוואה מתקבלים שני נוסחים לכל קטע. לעבודה מהירה בעברית בחרו במסלול החסכוני.</li><li>ברירת המחדל היא דגימה של 84 שניות. אפשר לבחור ״הקלטה מלאה״ ולהתחיל לתמלל, או לבחור ״המשך עד הסוף״ לאחר דגימה.</li><li>השאירו את הלשונית פתוחה בזמן התמלול. אחרי רענון יש לחבר שוב קבצים מהמחשב או להיכנס שוב לדרייב. התקדמות נשמרת אחרי כל קטע.</li><li>לחצו ״לעורך״ כדי להאזין, להשוות ולתקן. לחיצה על נוסח מעתיקה אותו לעריכה. לגיבוי לחצו על ״ייצוא״ בעורך. לגיבוי המילון פתחו את ״מילון״.</li></ol><button id="single" data-show="recognize">כלים לתמלול קובץ בודד</button><p>קיצורים במחשב · Ctrl + Enter לאישור, Alt + רווח לניגון. הזיהוי האוטומטי עלול לשגות, במיוחד בשמות, בשירה וביידיש. אין השלמה אוטומטית של ציטוטים.</p><p>מודל Zipformer2 לעברית מאת <a href="https://huggingface.co/thewh1teagle/zipformer2-66m-streaming-he" rel="noreferrer">Yakov Kolani</a> ברישיון <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. גרסת int8 ממאגר ivrit.ai עם קוד הרצה לדפדפן.</p><button id="clear">מחיקת העבודה השמורה בדפדפן</button></dialog>
 <dialog id="pairDialog"><h2>חיבור מנוע מקומי</h2>
 <p>כדי להשתמש ב־Zipformer במחשב הורידו את <button data-show="archiveMenu">ערכת הארכיון</button>, חלצו והפעילו את connect.cmd. אם תבחרו ערכה עם Turbo או Large המפעיל יתקין גם את התלות הנדרשת להם. השתמשו בקוד החיבור למטה.</p>
@@ -174,9 +213,9 @@ py kol_bridge.py --api ElevenLabs</pre><p>רק בחירה מפורשת בעור�
 <p>בחרו עד חמישה קטעים, עד 30 שניות לקטע. כל הצעה נשמרת בנפרד. לחיצה עליה בעורך מעתיקה אותה לעריכה.</p>
 <div class="flex"><select class="grow" id="scope" aria-label="בחירת קטעים"><option value="issues">קטעים מסופקים שטרם נבדקו</option><option value="current">הקטע הנוכחי</option><option value="all">כל הקטעים</option></select><button id="pickFive">סימון חמישה</button></div>
 <div id="reviewList"></div><p id="reviewSum"></p>
-<select id="route" aria-label="דרך הבדיקה"><option value="zip">עברית · פענוח נוסף בדפדפן</option><option value="ctlarge">Large · לפי הגדרות המילון</option><option value="ctyi">יידיש במחשב · מקומי</option><option value="ivrit">ivrit.ai Turbo · בדפדפן</option><option value="yit">יידיש Turbo · בדפדפן</option><option value="manual">חבילה לשיחה שלי · הורדה בלבד</option><option value="gpt">OpenAI · GPT-Transcribe</option><option value="scribe">ElevenLabs · Scribe v3</option><option value="groq">Groq · Whisper Large v3 Turbo</option><option value="groqfull">Groq · Whisper Large v3</option></select>
+<select id="route" aria-label="דרך הבדיקה"><option value="zip">עברית · פענוח נוסף בדפדפן</option><option value="ctlarge">Large · לפי הגדרות המילון</option><option value="ctyi">יידיש במחשב · מקומי</option><option value="ctyifull">יידיש · Large במחשב</option><option value="ivrit">ivrit.ai Turbo · בדפדפן</option><option value="yit">יידיש Turbo · בדפדפן</option><option value="manual">חבילה לשיחה שלי · הורדה בלבד</option><option value="gpt">OpenAI · GPT-Transcribe</option><option value="scribe">ElevenLabs · Scribe v3</option><option value="groq">Groq · Whisper Large v3 Turbo</option><option value="groqfull">Groq · Whisper Large v3</option></select>
 <p id="routeNote"></p>
 <div class="flex"><button class="primary" id="reviewRun">בדיקה</button><button id="pairHere" data-show="pairDialog">חיבור</button><button id="reviewStop" hidden>עצירה</button></div>
 <p id="reviewMsg" role="status"></p>
 <details id="chatTools"><summary>עבודה עם שיחה והחזרת תשובות</summary><p>הורידו חבילה, חלצו את קובצי WAV ואת ההנחיות וצרפו אותם ידנית לשיחה שתומכת בשמע. אין שליחה אוטומטית. בדקו את החומר לפני השיתוף.</p><a href="https://chatgpt.com/" rel="noopener noreferrer" target="_blank">פתיחת ChatGPT</a><textarea id="answer" rows="3" placeholder="הדבקת תשובת JSON מהשיחה"></textarea><button id="importAnswer">הוספת הצעות לעורך</button></details></dialog>
-<script src="audio.js?v=12"></script><script src="engine.js?v=12"></script><script src="lexicon.js?v=4"></script><script src="studio.js?v=12"></script><script src="accent.js?v=12"></script><script src="drafts.js?v=12"></script><script src="app.js?v=12"></script><script src="assist.js?v=12"></script><script src="learning.js?v=12"></script><script src="second.js?v=12"></script><script src="focus.js?v=12"></script><script src="collection.js?v=12"></script><script src="drive.js?v=7"></script><script src="archive.js?v=12"></script></body></html>
+<script src="audio.js?v=12"></script><script src="engine.js?v=12"></script><script src="lexicon.js?v=4"></script><script src="studio.js?v=12"></script><script src="accent.js?v=12"></script><script src="drafts.js?v=12"></script><script src="app.js?v=13"></script><script src="assist.js?v=13"></script><script src="learning.js?v=12"></script><script src="second.js?v=12"></script><script src="focus.js?v=12"></script><script src="collection.js?v=13"></script><script src="drive.js?v=7"></script><script src="fusion.js?v=13"></script><script src="workbench.js?v=13"></script><script src="archive.js?v=13"></script></body></html>
