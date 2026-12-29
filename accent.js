@@ -32,7 +32,9 @@ const Accent=(()=>{
  }
  function rank(r){
   const s=r.signal
-  if(!r.a||/^\[/.test(r.a)||r.stop-r.t<2)return -1
+  if(r.ok||r.acoustic?.flags?.includes('silence'))return -1
+  if(!r.a?.trim()||/^\[לא פוענח/.test(r.a))return 3
+  if(/^\[/.test(r.a)||r.stop-r.t<2)return -1
   const ratio=s?.count?Math.min(1,s.weak/s.count):0
   const sparse=r.stop-r.t>=10&&r.a.split(/\s+/).length<(r.stop-r.t)*.55
   return ratio+(S.domainRisk(r.a) ? .20 : 0)+(sparse ? .18 : 0)+(/(.{5,40}?)\1{2,}/u.test(r.a) ? .15 : 0)

@@ -78,7 +78,7 @@ const Studio=(()=>{
    const r=out[i],s=draft.rows[i]
    if(r.a!==s.a||r.t!==s.t||r.stop!==s.stop)continue
    if((r.reading||r.machineDraft)&&!Object.hasOwn(s,'text'))delete r.text
-   for(const k of ['ok','text','reading','second','advice','reviewId','history','flag'])if(Object.hasOwn(s,k))r[k]=structuredClone(s[k])
+   for(const k of ['ok','text','reading','parallelReading','second','advice','reviewId','history','flag'])if(Object.hasOwn(s,k))r[k]=structuredClone(s[k])
    if(draft.altImported&&s.b!=null)r.b=s.b
   }
   return out

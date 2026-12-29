@@ -186,3 +186,26 @@ dialog p,dialog form{margin:14px 0}dialog h2{margin-bottom:18px}dialog label{dis
 #qualityLab small{display:block;line-height:1.65;margin:10px 0}
 #packPane .attest{margin-block:14px}
 #qualityLab [hidden],#archiveMenu [hidden]{display:none!important}
+#precisionOptions{padding:14px 16px;margin:12px 0 0;background:#f5f7fc;border-radius:14px}
+.precisionFields{display:grid;grid-template-columns:1fr 1fr minmax(190px,1.14fr);gap:18px;align-items:end}
+.precisionFields label{font-size:14px;font-weight:600}
+.precisionFields select{width:100%;display:block;margin-top:4px}
+.precisionFields .precisionCheck{display:flex;align-items:center;gap:9px;font-weight:400;min-height:44px;line-height:1.45}
+.precisionCheck input,#precisionList input{width:18px;height:18px;accent-color:var(--teal);flex-shrink:0}
+#precisionDesk{width:min(760px,94vw)}
+#precisionStats{background:var(--wash);border-radius:10px;margin:12px 0;padding:10px;color:#333591}
+#precisionList{max-height:48vh;overflow:auto;overscroll-behavior:contain}
+#precisionList .proposal{margin-bottom:14px;padding:10px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+#precisionList p{padding:6px 9px;line-height:1.55;margin:5px 0}
+#precisionList .was{color:var(--faint);background:#f5f6f9}
+#precisionList .now{color:#184f42;background:#e9f6f0}
+#precisionList small{font-size:14px}
+@media(max-width:740px){.precisionFields{grid-template-columns:1fr 1fr;gap:10px}.precisionFields .precisionCheck{grid-column:span 2;min-height:22px}#precisionOptions{padding:10px}.precisionFields select{font-size:14px;padding:10px 6px}}
+@media(max-width:410px){.precisionFields{grid-template-columns:1fr}.precisionFields .precisionCheck{grid-column:auto}}
+#parallelPanel{padding:10px 14px;border:1px solid var(--line);border-radius:12px}
+#parallelInput{width:100%;margin-bottom:10px;font-size:1rem}
+#parallelFile{max-width:100%}
+#precisionList blockquote{margin:6px 0;border-inline-start:3px solid #6b60d8;padding:4px 12px;background:var(--wash)}
+#precisionList blockquote small{display:block}
+#cascadeBox label{display:block;margin-top:10px}
+.recovery{flex-basis:100%;border-radius:12px;background:#fff5e5;padding:10px 16px;color:#784212}

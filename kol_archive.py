@@ -1,6 +1,7 @@
 """Kol archive runner. No cloud APIs, webserver or uploads. Python 3.10+."""
 import argparse
 import contextlib
+import difflib
 import hashlib
 import itertools
 import json
@@ -28,6 +29,9 @@ FILES = {
 MODELS = {'large': ('whisper-large-v3-ct2', 'he'), 'turbo': ('whisper-large-v3-turbo-ct2', 'he'),
           'yi': ('yi-whisper-large-v3-turbo-ct2', 'yi'),
           'yi-large': ('yi-whisper-large-v3-ct2', 'yi')}
+CASCADE = {'he': ('turbo', 'large'), 'yi': ('yi', 'yi-large')}
+ENGINE_IDS = {'turbo': 'ctfast', 'large': 'ctlarge', 'yi': 'ctyi', 'yi-large': 'ctyifull'}
+DEFAULT_LOGPROB = -.75
 STOP = threading.Event()
 LOCAL = threading.local()
 HEAVY_LOCK = threading.Lock()
@@ -172,6 +176,67 @@ def windows(chunks, skip):
         yield buf[:filled].copy()
 
 
+def cascade_cut(raw):
+    """Choose the next boundary from at most 30 s. Only near-zero spans can bypass ASR."""
+    import numpy as np
+    step = RATE // 50
+    frames = raw[:len(raw)//step*step].reshape(-1, step)
+    # Keep 200 ms on each side of a speech island. Exact frame positions make
+    # this reproducible after re-opening a checkpoint, even with different packet sizes.
+    if len(frames) >= 55:
+        silent = np.max(np.abs(frames), axis=1) < .00001
+        edges = np.flatnonzero(np.diff(np.r_[False, silent, False])).reshape(-1, 2)
+        for start, end in edges:
+            if start == 0 and end >= 55:
+                if end == len(frames) and np.max(np.abs(raw[-step:])) < .00001:
+                    return min(len(raw), 28*RATE), 'silence'
+                return min((int(end)-10)*step, 28*RATE), 'silence'
+            if end-start >= 75 and start+10 <= 28*50:
+                return (int(start)+10)*step, 'pause'
+    if len(raw) <= 28*RATE:
+        return len(raw), 'end'
+    # Look for a sustained dip of at least 240 ms. Using the loudest frame
+    # in a candidate span avoids cutting on single-sample dips between syllables.
+    rms = np.sqrt(np.mean(frames**2, axis=1, dtype=np.float64))
+    spans = np.lib.stride_tricks.sliding_window_view(rms, 12).max(axis=1)
+    centers = np.arange(len(spans)) + 6
+    peak = max(float(np.percentile(rms, 90)), 1e-8)
+    choices = np.flatnonzero((centers >= 16*50) & (centers <= 27*50) & (spans < .24*peak))
+    if len(choices):
+        # Prefer later pauses if their levels are similar.
+        scores = spans[choices]/peak + .01*(27-centers[choices]/50)
+        return int(centers[choices[scores.argmin()]])*step, 'pause'
+    # Keep at least two seconds for the next row, even at EOF.
+    return min(28*RATE, (len(raw)-2*RATE)//step*step), 'limit'
+
+
+def cascade_windows(chunks, skip):
+    """Bound memory independently of source length. No source samples are discarded."""
+    import numpy as np
+    buf = np.empty(30*RATE, dtype='float32')
+    filled = 0
+    for chunk in chunks:
+        if skip:
+            n = min(skip, len(chunk))
+            chunk, skip = chunk[n:], skip-n
+        while len(chunk) and not STOP.is_set():
+            n = min(len(buf)-filled, len(chunk))
+            buf[filled:filled+n] = chunk[:n]
+            chunk, filled = chunk[n:], filled+n
+            if filled == len(buf):
+                cut, boundary = cascade_cut(buf)
+                yield buf[:cut].copy(), boundary
+                filled -= cut
+                buf[:filled] = buf[cut:]
+    if skip and not STOP.is_set():
+        raise ValueError('Saved position exceeds audio')
+    while filled and not STOP.is_set():
+        cut, boundary = cascade_cut(buf[:filled])
+        yield buf[:cut].copy(), boundary
+        filled -= cut
+        buf[:filled] = buf[cut:cut+filled]
+
+
 def with_context(chunks, skip, margin):
     """Carry raw left/right context separately. The core alone advances the checkpoint."""
     import numpy as np
@@ -287,6 +352,8 @@ def suspect(text, seconds, marks, aliases):
 def prepare_row(raw, config):
     import numpy as np
     primary = 'ct'+config.mode if config.mode in MODELS else 'zip'
+    if config.mode == 'cascade':
+        primary = ENGINE_IDS[CASCADE[config.lang][0]]
     row = {'engine': primary, 'acoustic': acoustic(raw)}
     samples = condition(raw, getattr(config, 'enhance', False))
     if 'silence' in row['acoustic']['flags'] or np.max(np.abs(samples)) < .00001:
@@ -296,13 +363,68 @@ def prepare_row(raw, config):
     return row, samples
 
 
-def whisper_options(config):
-    return dict(language=config.lang, beam_size=1 if config.mode == 'turbo' else 5,
+def whisper_options(config, checking=False):
+    fast = config.mode == 'turbo' or (config.mode == 'cascade' and not checking)
+    beam = getattr(config, 'review_beam', None) if checking else None
+    return dict(language=config.lang, beam_size=1 if fast else (beam or 5),
                 temperature=0.0, condition_on_previous_text=False, initial_prompt=config.prompt or None,
                 without_timestamps=True, no_speech_threshold=None, repetition_penalty=1.02)
 
 
-def attach_whisper(row, segments, length, config):
+def load_whisper(name, local, cuda):
+    from faster_whisper import WhisperModel
+    return WhisperModel(str(local) if local else 'ivrit-ai/'+MODELS[name][0],
+                        local_files_only=bool(local), device='cuda' if cuda else 'cpu',
+                        compute_type='float16' if cuda else 'int8', cpu_threads=4)
+
+
+def cascade_model(name, local, cuda):
+    # A missing model affects the whole queue. Avoid attempting the same failed
+    # download/initialization for every file in a large archive.
+    try:
+        return load_whisper(name, local, cuda)
+    except Exception:
+        STOP.set()
+        print('Unable to load cascade model:', name, '| remaining jobs kept pending', flush=True)
+        raise
+
+
+def primary_model(config):
+    if config.mode == 'cascade' and not hasattr(config, 'large'):
+        config.large = cascade_model(CASCADE[config.lang][0], config.local_model, config.cuda)
+        if config.batch_size > 1:
+            from faster_whisper import BatchedInferencePipeline
+            config.batched = BatchedInferencePipeline(model=config.large)
+    return config.large
+
+
+def hypothesis_quality(parts, text, prompt, threshold=DEFAULT_LOGPROB):
+    """Record the worst segment. These signals rank review needs, not word accuracy."""
+    values = {}
+    for key, field, aggregate in [('logProb', 'avg_logprob', min), ('noSpeech', 'no_speech_prob', max),
+                                  ('compression', 'compression_ratio', max)]:
+        numbers = [float(getattr(part, field)) for part in parts if getattr(part, field, None) is not None]
+        if numbers and all(math.isfinite(n) for n in numbers):
+            values[key] = round(aggregate(numbers), 4)
+    flags = []
+    if not text:
+        flags.append('empty')
+    elif not re.search(r'[א-תװ-ײ]', text):
+        flags.append('script')
+    if values.get('logProb', 0) < threshold:
+        flags.append('lowConfidence')
+    if values.get('noSpeech', 0) >= .6:
+        flags.append('noSpeech')
+    if values.get('compression', 0) > 2.4:
+        flags.append('compression')
+    if text and 'logProb' not in values:
+        flags.append('missingScore')
+    if prompt and len(text.split()) >= 3 and text.strip(' .,!') in prompt:
+        flags.append('promptEcho')
+    return {**values, 'flags': flags}
+
+
+def attach_whisper(row, segments, length, config, checking=False):
     result = ' '.join(s.text.strip() for s in segments).strip()
     if config.mode == 'review':
         row.update(b=result or '[לא פוענח]', checkedLarge=True)
@@ -313,6 +435,11 @@ def attach_whisper(row, segments, length, config):
             row['reason'] = why
     if any(getattr(s, 'no_speech_prob', 0) > .6 and getattr(s, 'avg_logprob', 0) < -1 for s in segments):
         row.setdefault('reason', 'ייתכן שאין דיבור ברור')
+    if config.mode == 'cascade':
+        threshold = DEFAULT_LOGPROB if checking else getattr(config, 'review_logprob', DEFAULT_LOGPROB)
+        row['primaryQuality'] = hypothesis_quality(segments, result, config.prompt, threshold)
+        if row['primaryQuality']['flags']:
+            row.setdefault('reason', 'פענוח בספק לפי מדדי המנוע')
     return row
 
 
@@ -335,7 +462,7 @@ def transcribe(samples, config, context=None):
         if mode != 'review' or not why:
             return row
     with HEAVY_LOCK:
-        parts, _ = config.large.transcribe(samples, **whisper_options(config))
+        parts, _ = primary_model(config).transcribe(samples, **whisper_options(config))
         return attach_whisper(row, list(parts), len(samples), config)
 
 
@@ -345,6 +472,7 @@ def transcribe_batch(chunks, config):
     prepared = [prepare_row(chunk, config) for chunk in chunks]
     active = [(row, pcm) for row, pcm in prepared if 'a' not in row]
     if active:
+        primary_model(config)
         # Whole-second slots keep seek offsets exact. End points are in seconds, not samples.
         stride = 28
         audio = np.zeros(len(active)*stride*RATE, dtype='float32')
@@ -386,6 +514,9 @@ CREATE TABLE IF NOT EXISTS chunks(job INTEGER, start INTEGER, stop INTEGER, data
 CREATE TABLE IF NOT EXISTS seen(batch TEXT, fingerprint TEXT, job INTEGER, PRIMARY KEY(batch,fingerprint));
 CREATE TABLE IF NOT EXISTS metrics(job INTEGER PRIMARY KEY, rows INTEGER, reviewed INTEGER,
  silence INTEGER, quiet INTEGER, steady INTEGER, clipping INTEGER, fallback INTEGER);
+CREATE TABLE IF NOT EXISTS cascade_metrics(job INTEGER PRIMARY KEY, primarySamples INTEGER,
+ checkedSamples INTEGER, silenceSamples INTEGER, pauseCuts INTEGER, limitCuts INTEGER,
+ lowConfidence INTEGER, disagreements INTEGER, adopted INTEGER, emptyPrimary INTEGER, emptyCheck INTEGER);
 """
 
 
@@ -411,12 +542,21 @@ def claim(con, batch):
 
 
 def save_row(con, job_id, pos, length, row):
-    end = pos+length
-    row.update(t=pos/RATE, stop=end/RATE)
+    return save_group(con, job_id, pos, [(length, row)])
+
+
+def save_group(con, job_id, pos, group):
+    """Commit all primary results before trying the first secondary decode."""
+    end, uncertain, records = pos, 0, []
+    for length, row in group:
+        start, end = end, end+length
+        row.update(t=start/RATE, stop=end/RATE)
+        uncertain += int(bool(row.get('reason')))
+        records.append((job_id, start, end, json.dumps(row, ensure_ascii=False)))
     with con:
-        con.execute('INSERT INTO chunks VALUES(?,?,?,?)',(job_id,pos,end,json.dumps(row,ensure_ascii=False)))
+        con.executemany('INSERT INTO chunks VALUES(?,?,?,?)', records)
         cur=con.execute('UPDATE jobs SET position=?,uncertain=uncertain+? WHERE id=? AND position=?',
-                        (end,int(bool(row.get('reason'))),job_id,pos))
+                        (end,uncertain,job_id,pos))
         if cur.rowcount != 1:
             raise ValueError('Checkpoint mismatch')
     return end
@@ -439,6 +579,26 @@ def atomic(path):
 
 
 METRICS = ('rows', 'reviewed', 'silence', 'quiet', 'steady', 'clipping', 'fallback')
+CASCADE_METRICS = ('primarySamples', 'checkedSamples', 'silenceSamples', 'pauseCuts', 'limitCuts',
+                   'lowConfidence', 'disagreements', 'adopted', 'emptyPrimary', 'emptyCheck')
+
+
+def count_cascade(counts, row, length):
+    silent = 'silence' in row['acoustic']['flags']
+    checked = row.get('reviewState') == 'done'
+    if (row.get('reviewState') not in ('skipped','done') or checked != ('b' in row)
+            or (checked and silent) or (not silent and 'primaryQuality' not in row)):
+        raise ValueError('Incomplete cascade result')
+    counts['silenceSamples' if silent else 'primarySamples'] += length
+    counts['pauseCuts'] += row['boundary'] == 'pause'
+    counts['limitCuts'] += row['boundary'] == 'limit'
+    counts['lowConfidence'] += 'lowConfidence' in row.get('primaryQuality', {}).get('flags', [])
+    counts['emptyPrimary'] += row['a'] == '[לא פוענח]'
+    if checked:
+        counts['checkedSamples'] += length
+        counts['disagreements'] += row['a'] != row['b']
+        counts['adopted'] += 'machineDraft' in row
+        counts['emptyCheck'] += row['b'] == '[לא פוענח]'
 
 
 def export(con, job, config):
@@ -447,9 +607,13 @@ def export(con, job, config):
     folder.mkdir(exist_ok=True,parents=True)
     stem=tag+'-'+re.sub(r'[^\w .-]','_',Path(job['source']).stem)[:48]
     totals = dict.fromkeys(METRICS, 0)
+    cascade = dict.fromkeys(CASCADE_METRICS, 0) if config.mode == 'cascade' else None
     position = con.execute('SELECT position FROM jobs WHERE id=?', (job['id'],)).fetchone()[0]
     with atomic(folder/(stem+'.json')) as js, atomic(folder/(stem+'.txt')) as txt, atomic(folder/(stem+'.srt')) as srt:
         meta={'name':Path(job['source']).name,'dict':[],'alt':('ivrit.ai '+config.check_model.title() if config.mode=='parallel' else 'ivrit.ai Large'),'mode':config.mode}
+        if cascade is not None:
+            meta['alt'] = 'Large · ' + ('יידיש' if config.lang == 'yi' else 'עברית')
+            meta['language'] = config.lang
         meta['audioSettings'] = audio_settings(config)
         js.write(json.dumps(meta,ensure_ascii=False)[:-1]+',"rows":[')
         expected=0
@@ -461,6 +625,8 @@ def export(con, job, config):
             row=json.loads(block['data'])
             if row.get('reviewState') in ('group', 'pending'):
                 raise ValueError('Review still pending')
+            if cascade is not None:
+                count_cascade(cascade, row, block['stop']-block['start'])
             totals['rows'] += 1
             totals['reviewed'] += int('b' in row)
             totals['fallback'] += int(bool(row.get('contextFallback')))
@@ -474,7 +640,11 @@ def export(con, job, config):
             raise ValueError('Empty audio')
         if position != expected:
             raise ValueError('Missing transcript tail')
-        js.write('],"metrics":'+json.dumps(totals)+'}')
+        js.write('],"metrics":'+json.dumps(totals))
+        if cascade is not None:
+            js.write(',"cascadeMetrics":'+json.dumps(cascade))
+            totals['cascadeMetrics'] = cascade
+        js.write('}')
     return totals
 
 
@@ -485,7 +655,7 @@ def version(path):
 
 def scan(con,config):
     count=0
-    for directory, _, files in os.walk(config.source, onerror=lambda err: print('Unreadable folder:',err.filename)):
+    for directory, _, files in os.walk(config.source, onerror=lambda err: print('Unreadable folder:',type(err).__name__)):
         with con:
             for file in files:
                 if STOP.is_set():
@@ -495,8 +665,8 @@ def scan(con,config):
                     continue
                 try:
                     v=version(path)
-                except OSError:
-                    print('Cannot read:',path)
+                except OSError as err:
+                    print('Cannot read audio:',type(err).__name__)
                     continue
                 con.execute('INSERT OR IGNORE INTO jobs(source,batch,version) VALUES(?,?,?)',(str(path),config.batch,v))
                 count+=1
@@ -504,6 +674,8 @@ def scan(con,config):
 
 
 def review_risk(row):
+    if row.get('a') in ('', '[לא פוענח]') and 'silence' not in row.get('acoustic',{}).get('flags',[]):
+        return 2
     if row['a'].startswith('[') or row.get('stop',20)-row.get('t',0)<2:
         return -1
     signal=row.get('signal', {})
@@ -544,6 +716,115 @@ def accept_draft(a,b):
         return False
     vocab=set(x)
     return sum(w in vocab for w in y)>=.48*len(y)
+
+
+def cascade_words(text):
+    import unicodedata
+    flat = unicodedata.normalize('NFKD', text).translate(str.maketrans({'װ':'וו', 'ױ':'וי', 'ײ':'יי'}))
+    return re.findall(r'[א-תa-zA-Z0-9]+', re.sub(r'''[\u0591-\u05bd\u05bf\u05c1\u05c2'"׳״’]''', '', flat))
+
+
+def stable_terms(a, b):
+    protected = set('לא שלא אין אינו אינה אל בלי אחד אחת שני שתי הרב הרבי רבי ניט נישט קיין'.split())
+    keys = lambda words: [w for w in words if w in protected or any(c.isdigit() for c in w)]
+    return keys(a) == keys(b)
+
+
+def recovery_candidate(row):
+    # Recovery is a *suggestion*. Even a confident, non-looping Large output
+    # can contain errors. Never treat this as ground truth or a training label.
+    qa, qb = row.get('primaryQuality', {}), row.get('reviewQuality', {})
+    if 'compression' not in qa.get('flags', []) or qb.get('flags') or qb.get('logProb', -5) < -.5:
+        return False
+    a, b = (cascade_words(row[k]) for k in ('a', 'b'))
+    loop = lambda z: any(z[i:i+n]*3 == z[i:i+3*n] for n in range(1, 5) for i in range(len(z)-3*n+1))
+    return (len(a) >= 10 and .45 * len(a) <= len(b) <= 1.75 * len(a)
+            and len(set(a).intersection(b)) >= 4 and loop(a) and not loop(b))
+
+
+def cascade_review(con, ident, pos, row, raw, config):
+    """Run only pending rows. A failed check never discards an existing primary."""
+    if row['reviewState'] != 'pending' or STOP.is_set():
+        return
+    begin = time.monotonic()
+    print(f'#{ident} | Large | {timestamp(pos)} | checking saved draft', flush=True)
+    if not hasattr(config, 'checker'):
+        config.checker = cascade_model(config.check_model, config.local_check_model, config.cuda)
+    options = whisper_options(config, checking=True)
+    if 'promptEcho' in row['primaryQuality']['flags']:
+        options['initial_prompt'] = None
+        row['reviewWithoutPrompt'] = True
+    parts, _ = config.checker.transcribe(condition(raw, config.enhance), **options)
+    alternate = {}
+    attach_whisper(alternate, list(parts), len(raw), config, checking=True)
+    row['reviewMs'] = round((time.monotonic() - begin) * 1000)
+    doubtful = needs_review(alternate)
+    row.update(b=alternate['a'], reviewState='done', reviewer=ENGINE_IDS[config.check_model],
+               reviewQuality=alternate['primaryQuality'])
+    if alternate.get('reason'):
+        row['reviewReason'] = alternate['reason']
+    # Scores from different networks are not calibrated against each other. Only
+    # allow an opt-in machine draft when both word order and numerals are stable.
+    words = cascade_words
+    a, b = row['a'], row['b']
+    overlap = difflib.SequenceMatcher(None, words(a), words(b), autojunk=False).ratio()
+    row['agreement'] = round(overlap, 4)
+    if (config.adopt and a != b and not a.startswith('[') and not b.startswith('[')
+            and not doubtful and overlap >= .7
+            and stable_terms(words(a), words(b)) and accept_draft(a, b)):
+        row['text'] = row['machineDraft'] = b
+    elif not doubtful and recovery_candidate(row):
+        row['recoveryCandidate'] = True
+        row['reason'] = 'חזרה חריגה במנוע הראשון · הקשיבו והשוו לנוסח Large'
+    with con:
+        con.execute('UPDATE chunks SET data=? WHERE job=? AND start=?',
+                    (json.dumps(row, ensure_ascii=False), ident, pos))
+
+
+def progress(config, ident, pos, length):
+    with WRITE:
+        config.samples += length
+        if time.monotonic()-config.last > 5:
+            config.last = time.monotonic()
+            print(f"#{ident} | {timestamp(pos)} | {config.samples/RATE/(config.last-config.start):.1f}x total", flush=True)
+
+
+def process_cascade(con, ident, config, chunks, start, pos):
+    source = cascade_windows(chunks, start)
+    while start < pos and not STOP.is_set():
+        item = next(source, None)
+        entry = con.execute('SELECT stop,data FROM chunks WHERE job=? AND start=?', (ident, start)).fetchone()
+        if STOP.is_set():
+            return pos
+        if item is None or not entry or start+len(item[0]) != entry['stop'] or entry['stop'] > pos:
+            raise ValueError('Resume boundary mismatch')
+        cascade_review(con, ident, start, json.loads(entry['data']), item[0], config)
+        start = entry['stop']
+    while not STOP.is_set():
+        group = list(itertools.islice(source, config.batch_size))
+        if not group or STOP.is_set():
+            break
+        pcm = [chunk for chunk, _ in group]
+        begin = time.monotonic()
+        print(f'#{ident} | Turbo | {timestamp(pos)} | {len(pcm)} clip(s)', flush=True)
+        rows = transcribe_batch(pcm, config) if config.batch_size > 1 else [transcribe(pcm[0], config)]
+        elapsed_ms = round((time.monotonic() - begin) * 1000)
+        for row, chunk in zip(rows, pcm):
+            if len(rows) == 1:
+                row['primaryMs'] = elapsed_ms
+        for row, (_, boundary) in zip(rows, group, strict=True):
+            row['boundary'] = boundary
+            row['language'] = config.lang
+            check = needs_review(row) or (getattr(config, 'check_all', False)
+                                          and 'silence' not in row['acoustic']['flags'])
+            row['reviewState'] = 'pending' if check else 'skipped'
+        start = pos
+        pos = save_group(con, ident, start, [(len(chunk), row) for chunk, row in zip(pcm, rows)])
+        progress(config, ident, pos, pos-start)
+        for chunk, row in zip(pcm, rows):
+            cascade_review(con, ident, start, row, chunk, config)
+            start += len(chunk)
+    return pos
 
 
 class ReviewPipeline:
@@ -657,13 +938,26 @@ def process(con,job,config):
     pos=job['position']
     lane=ReviewPipeline(con,ident,config) if config.mode=='parallel' else None
     start=pos
-    if lane and pos:
+    if config.mode == 'cascade' and pos:
+        # A complete batch commits before review. The next batch can only start
+        # after settling this one. Never parse all previous row JSON on resume.
+        tail = con.execute('''SELECT start,data FROM chunks WHERE job=?
+                              ORDER BY start DESC LIMIT ?''',(ident, config.batch_size))
+        for row in tail:
+            if json.loads(row['data']).get('reviewState') == 'pending':
+                start = row['start']
+    elif lane and pos:
         pending=con.execute('''SELECT min(start) FROM chunks WHERE job=?
                    AND json_extract(data,'$.reviewState') IN ('pending','group')''',(ident,)).fetchone()[0]
         if pending is not None:
             start=pending
     chunks = read_pcm(path, getattr(config, 'channel', 'mix'))
-    for chunk, row in primary_rows(chunks, start, pos, config):
+    if config.mode == 'cascade':
+        pos = process_cascade(con, ident, config, chunks, start, pos)
+        rows = ()
+    else:
+        rows = primary_rows(chunks, start, pos, config)
+    for chunk, row in rows:
         if STOP.is_set():
             return
         if start<pos:
@@ -681,11 +975,7 @@ def process(con,job,config):
         if lane:
             lane.push(start,row,chunk)
         start=pos
-        with WRITE:
-            config.samples+=len(chunk)
-            if time.monotonic()-config.last>5:
-                config.last=time.monotonic()
-                print(f"#{ident} | {timestamp(pos)} | {config.samples/RATE/(config.last-config.start):.1f}x total",flush=True)
+        progress(config, ident, pos, len(chunk))
     if lane:
         lane.finish()
     if STOP.is_set():
@@ -694,6 +984,10 @@ def process(con,job,config):
         raise ValueError('File changed while decoding')
     totals = export(con, job, config)
     with con:
+        if config.mode == 'cascade':
+            cascade = totals.pop('cascadeMetrics')
+            con.execute('INSERT OR REPLACE INTO cascade_metrics VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                        (ident, *cascade.values()))
         con.execute('INSERT OR REPLACE INTO metrics VALUES(?,?,?,?,?,?,?,?)', (ident, *totals.values()))
         con.execute("UPDATE jobs SET state='done' WHERE id=?",(ident,))
     print(f"#{ident} saved | {timestamp(pos)}",flush=True)
@@ -714,7 +1008,7 @@ def worker(config):
                 reason=type(e).__name__+' '+str(e)[:220]
                 with con:
                     con.execute("UPDATE jobs SET state='error',error=? WHERE id=?",(reason,job['id']))
-                print('Failed:',job['id'],reason,flush=True)
+                print('Failed:',job['id'],type(e).__name__,'| See local attention.jsonl',flush=True)
             finally:
                 with con:
                     con.execute("UPDATE jobs SET state='pending' WHERE id=? AND state='running'",(job['id'],))
@@ -732,9 +1026,15 @@ def summary(con,config):
     fields = ','.join('coalesce(sum(m.'+key+'),0)' for key in METRICS)
     totals = con.execute('SELECT '+fields+' FROM jobs j JOIN metrics m ON m.job=j.id WHERE j.batch=?',
                          (config.batch,)).fetchone()
-    return dict(format='kol-status-1',counts=counts,hours=samples/RATE/3600,review=uncertain,
+    result = dict(format='kol-status-1',counts=counts,hours=samples/RATE/3600,review=uncertain,
                 completedMetrics=dict(zip(METRICS, totals)), audioSettings=audio_settings(config),
                 seconds=config.samples/RATE,elapsed=elapsed,mode=config.mode,speed=config.samples/RATE/max(.01,elapsed))
+    if config.mode == 'cascade':
+        fields = ','.join('coalesce(sum(m.'+key+'),0)' for key in CASCADE_METRICS)
+        counts = con.execute('SELECT '+fields+' FROM jobs j JOIN cascade_metrics m ON m.job=j.id WHERE j.batch=?',
+                             (config.batch,)).fetchone()
+        result['cascadeMetrics'] = dict(zip(CASCADE_METRICS, counts))
+    return result
 
 
 def report(con,config):
@@ -763,16 +1063,23 @@ def exclusive(folder):
 
 
 def audio_settings(config):
-    return dict(channel=getattr(config, 'channel', 'mix'), enhance=getattr(config, 'enhance', False),
+    settings = dict(channel=getattr(config, 'channel', 'mix'), enhance=getattr(config, 'enhance', False),
                 overlapMs=getattr(config, 'overlap_ms', 0), adaptive=getattr(config, 'adaptive', False),
                 batchSize=getattr(config, 'batch_size', 1))
+    if config.mode == 'cascade':
+        settings.update(language=config.lang, primary=CASCADE[config.lang][0], checker=config.check_model,
+                        adaptive=not getattr(config, 'check_all', False), adopt=config.adopt, segmentation='pauses-1',
+                        reviewBeam=getattr(config, 'review_beam', None) or 5,
+                        reviewLogProb=getattr(config, 'review_logprob', DEFAULT_LOGPROB))
+    return settings
 
 
 def main():
     parser=argparse.ArgumentParser(description='Kol | local archive transcription')
     parser.add_argument('source',type=Path)
     parser.add_argument('out',type=Path)
-    parser.add_argument('--mode',choices=['fast','beam','review','parallel',*MODELS],default='fast')
+    parser.add_argument('--mode',choices=['fast','beam','review','parallel','cascade',*MODELS],default='fast')
+    parser.add_argument('--language',choices=tuple(CASCADE), help='cascade only: Hebrew (he, default) or Yiddish (yi)')
     parser.add_argument('--workers',type=int,choices=range(1,9),default=2)
     parser.add_argument('--cuda',action='store_true')
     parser.add_argument('--channel', choices=['mix', 'auto', 'left', 'right'], default='mix',
@@ -782,11 +1089,16 @@ def main():
                         help='Add speech context on both sides of Zipformer windows')
     parser.add_argument('--adaptive', action='store_true', help='Compare risky rows instead of fixed groups in parallel mode')
     parser.add_argument('--batch-size', type=int, default=1, choices=range(1,17),
-                        help='Simultaneous clips in direct turbo, large, yi or yi-large mode (faster-whisper 1.2.1)')
-    parser.add_argument('--check-model',choices=['turbo','large','yi'],default='turbo')
-    parser.add_argument('--every',type=int,choices=[1,2,4,8],default=4)
-    parser.add_argument('--adopt',action='store_true')
+                        help='Simultaneous direct or cascade primary clips (faster-whisper 1.2.1)')
+    parser.add_argument('--check-model',choices=['turbo','large','yi'])
+    parser.add_argument('--every',type=int,choices=[1,2,4,8],help='Comparison group size for parallel mode, default 4')
+    parser.add_argument('--review-logprob',type=float,metavar='-5..0',
+                        help='cascade: recheck Turbo below this log probability (default -0.75)')
+    parser.add_argument('--review-beam',type=int,choices=[1,3,5],help='cascade: number of Large search paths (default 5)')
+    parser.add_argument('--check-all',action='store_true',help='cascade: send all non-silent clips to the local Large checker')
+    parser.add_argument('--adopt',action='store_true',help='Allow similar alternatives as machine drafts in parallel or cascade')
     parser.add_argument('--local-model',type=Path,help='Existing local CT2 folder')
+    parser.add_argument('--local-check-model',type=Path,help='Existing local Large CT2 folder for cascade checks')
     parser.add_argument('--retry',action='store_true')
     parser.add_argument('--scan-only',action='store_true')
     parser.add_argument('--dictionary',type=Path,help='Kol shared dictionary JSON')
@@ -808,12 +1120,28 @@ def main():
         finally:
             root.destroy()
     c=parser.parse_args(args)
+    if c.mode == 'cascade':
+        if c.check_model or c.every:
+            parser.error('cascade always checks adaptively with Large. Use --language he or yi')
+        if c.review_logprob is None:
+            c.review_logprob = DEFAULT_LOGPROB
+        if not -5 <= c.review_logprob <= 0:
+            parser.error('--review-logprob must be between -5 and 0')
+        c.lang = c.language or 'he'
+        c.check_model = CASCADE[c.lang][1]
+        if bool(c.local_model) != bool(c.local_check_model):
+            parser.error('Local cascade requires both --local-model and --local-check-model')
+    elif c.local_check_model or c.language or c.review_logprob is not None or c.check_all or c.review_beam:
+        parser.error('--language, --review-beam, --check-all, --review-logprob and --local-check-model require --mode cascade')
+    else:
+        c.check_model = c.check_model or 'turbo'
+    c.every = c.every or 4
     if c.adaptive and c.mode != 'parallel':
         parser.error('--adaptive requires --mode parallel')
-    if not 0 <= c.overlap_ms <= 1000 or (c.overlap_ms and c.mode in MODELS):
+    if not 0 <= c.overlap_ms <= 1000 or (c.overlap_ms and (c.mode in MODELS or c.mode == 'cascade')):
         parser.error('--overlap-ms requires 0..1000 and a Zipformer primary')
-    if c.batch_size > 1 and c.mode not in MODELS:
-        parser.error('--batch-size > 1 requires --mode large, turbo, yi or yi-large')
+    if c.batch_size > 1 and c.mode not in MODELS and c.mode != 'cascade':
+        parser.error('--batch-size > 1 requires --mode large, turbo, yi, yi-large or cascade')
     c.source,c.out=c.source.resolve(),c.out.resolve()
     if not c.source.is_dir() or c.out.is_relative_to(c.source):
         parser.error('Choose a source directory and a dedicated output directory outside the source.')
@@ -821,7 +1149,8 @@ def main():
     c.db=c.out/'archive.sqlite3'
     if not c.db.exists() and any(c.out.iterdir()):
         parser.error('Choose an empty output folder or the original archive output.')
-    yiddish = c.mode in ('yi', 'yi-large') or (c.mode == 'parallel' and c.check_model == 'yi')
+    yiddish = (c.mode in ('yi', 'yi-large') or (c.mode == 'parallel' and c.check_model == 'yi')
+               or (c.mode == 'cascade' and c.lang == 'yi'))
     c.prompt='אַ חסידישע פאַרברענגען. דער רבי.' if yiddish else 'התוועדות חסידית. הרבי, חסידות, מאמר, שיחה.'
     c.aliases=['חסידס','שיחס','ספירס','שחרס','יחידס','התוועדוס','ליקוטי סיכס','פרשס']
     if c.dictionary:
@@ -834,8 +1163,16 @@ def main():
     settings=[1,str(c.source),c.mode,c.aliases,c.prompt]
     if c.mode=='parallel':
         settings.extend(['adaptive-2' if c.adaptive else c.every,c.check_model,c.adopt])
-    if c.channel != 'mix' or c.enhance or c.overlap_ms or c.adaptive or c.batch_size > 1:
+    if c.mode == 'cascade':
+        settings.extend(['cascade-2', c.cuda])
+    if c.mode == 'cascade' or c.channel != 'mix' or c.enhance or c.overlap_ms or c.adaptive or c.batch_size > 1:
         settings.append(audio_settings(c))
+    if c.local_check_model:
+        for folder in (c.local_model, c.local_check_model):
+            if not all((folder/name).is_file() for name in ('model.bin', 'config.json', 'tokenizer.json')):
+                parser.error('Local cascade needs model.bin, config.json and tokenizer.json in each CT2 folder')
+            settings.append([str(folder.resolve()), [(p.name,version(p)) for p in sorted(folder.iterdir())
+                                                     if p.is_file() and p.suffix in ('.bin','.json','.txt')]])
     if c.local_model:
         if not (c.local_model/'model.bin').is_file():
             parser.error('Missing model.bin in local model folder')
@@ -854,11 +1191,10 @@ def main():
             return
         if c.mode in ('fast','beam','review','parallel'):
             prepare(c.models)
-        if c.mode not in ('fast','beam'):
-            from faster_whisper import WhisperModel
-            model,c.lang=MODELS[c.check_model if c.mode=='parallel' else 'large' if c.mode=='review' else c.mode]
-            c.large=WhisperModel(str(c.local_model) if c.local_model else 'ivrit-ai/'+model,device='cuda' if c.cuda else 'cpu',
-                                 compute_type='float16' if c.cuda else 'int8',cpu_threads=4)
+        if c.mode not in ('fast','beam','cascade'):
+            name = c.check_model if c.mode=='parallel' else 'large' if c.mode=='review' else c.mode
+            c.lang=MODELS[name][1]
+            c.large=load_whisper(name, c.local_model, c.cuda)
             if c.batch_size > 1:
                 from faster_whisper import BatchedInferencePipeline
                 c.batched = BatchedInferencePipeline(model=c.large)

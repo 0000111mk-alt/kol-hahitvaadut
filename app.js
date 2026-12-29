@@ -43,7 +43,7 @@ function node(tag,content,cls){
 }
 function button(label,action,cls){let el=node('button',label,cls);el.type='button';el.onclick=action;return el}
 const current=()=>doc.rows[index],body=r=>r.text??r.a,gap=r=>/לא ברור|לא פוענח|שמע חלש|חזרה חשודה|אין תמלול|פענוח חלקי|◇/.test(body(r)),different=r=>[r.reading,r.b,r.second,...(r.passes||[]).map(x=>x.text)].some(v=>v!=null&&norm(v)!==norm(r.a))
-function describe(r){return r.flag?'לחזרה':r.ok?'אושר':r.machineDraft&&r.text===r.machineDraft?'טיוטה מבדיקה':r.reading&&r.text===r.reading?'תיקון אוטומטי':r.advice?.length?'הצעה לבדיקה':r.reason?'לבדיקה':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
+function describe(r){return r.flag?'לחזרה':r.ok?'אושר':r.recoveryCandidate?'חזרה חשודה':r.parallelReading&&r.parallelReading===r.text?'נוסח מקביל לבדיקה':r.machineDraft&&r.text===r.machineDraft?'טיוטה מבדיקה':r.reading&&r.text===r.reading?'תיקון אוטומטי':r.advice?.length?'הצעה לבדיקה':r.reason?'לבדיקה':gap(r)?'לבדיקה':different(r)?'שוני בנוסח':r.text!=null?'נערך':'טיוטה'}
 function list(){
  const f=$('filter').value,q=norm($('search').value),host=$('list')
  visible=[];let ok=0
@@ -51,6 +51,7 @@ function list(){
  for(const [i,r] of doc.rows.entries()){
   if(r.ok)ok++
   if(q&&!norm([body(r),r.a,r.b||'',r.second||''].join(' ')).includes(q))continue
+  if(f==='urgent'&&(r.ok||!(r.recoveryCandidate||r.reviewPriority>=50||r.reviewState==='fallback'||r.b&&Number.isFinite(r.agreement)&&r.agreement<.6||gap(r))))continue
   if(f==='flag'&&!r.flag||f==='assisted'&&!r.advice?.length||f==='review'&&(r.ok||!Assist.reason(r))||f==='todo'&&r.ok||f==='ok'&&!r.ok||f==='gap'&&!gap(r)||f==='diff'&&!different(r)||f==='ideas'&&!allSuggestions(body(r)).length)continue
   const btn=button('',()=>select(i,true),'item'+(index===i?' selected':''))
   visible.push(i);btn.id='row'+i
@@ -84,12 +85,22 @@ function render(){
  const r=current();$('title').textContent=doc.name
  $('where').textContent='קטע '+(index+1)+'  ·  '+stamp(r.t)
  $('variants').replaceChildren()
+ if(r.recoveryCandidate){
+  const callout=node('div','','flex recovery')
+  callout.append(node('b','חזרה חריגה בטיוטה הראשונה. כדאי להתחיל בהשוואה לנוסח Large.'),
+   button('שמיעת הקטע',()=>recording?$('hear').click():choose(),'soft'))
+  $('variants').append(callout)
+ }
  variant(doc.demo?'דוגמה א׳':Object.hasOwn(choiceNames,r.engine)?choiceNames[r.engine]:'תמליל מקור',r.a,r.b||r.second||r.a)
  if(r.machineDraft&&r.machineDraft!==r.b)variant('טיוטה מהבדיקה הממוקדת',r.machineDraft,r.a)
+ if(typeof r.parallelReading==='string'&&r.parallelReading)variant('הצעה מנוסח מקביל · לבדיקה',r.parallelReading,r.a)
  if(r.reading)variant('מילון לפי הקשר · לבדיקה',r.reading,r.a)
  for(const pass of r.passes||[])variant(pass.label,pass.text,r.a)
- if(r.b!=null)variant(doc.alt||'נוסח נוסף',r.b||'[אין קטע מקביל]',r.a)
- if(r.reason)$('variants').append(node('small','סיבת הבדיקה · '+r.reason))
+ if(r.b!=null)variant(!doc.altImported&&Object.hasOwn(choiceNames,r.reviewer)?choiceNames[r.reviewer]:doc.alt||'נוסח נוסף',r.b||'[אין קטע מקביל]',r.a)
+ if(Number.isFinite(r.agreement)&&!r.reviewSummary)$('variants').append(node('small','דמיון מילולי בין המנועים '+Math.round(100*r.agreement)+'% · אינו מדד דיוק'))
+ if(typeof r.reviewSummary==='string')$('variants').append(node('small',r.reviewSummary+(Number.isFinite(r.agreement)?' · דמיון מילולי '+Math.round(r.agreement*100)+'% (אינו מדד דיוק)':'')))
+ if(Array.isArray(r.contextReasons)&&r.contextReasons.length)$('variants').append(node('small',r.contextReasons.join(' · ')))
+ if(r.reason&&r.reason!==r.reviewSummary)$('variants').append(node('small','סיבת הבדיקה · '+r.reason))
  if(Array.isArray(r.advice))for(const x of r.advice)variant(x.by+' · הצעה',x.text,r.a)
  if(r.second)variant('בדיקה מקומית נוספת',r.second,r.a)
  edit.value=body(r);proposals();list();window.FocusDesk?.render()

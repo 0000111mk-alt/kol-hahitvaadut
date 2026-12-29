@@ -41,13 +41,16 @@ pause
 exit /b 1
 `
  const mode=()=>$('archiveMode').value
+ const cascade=()=>['cascade-he','cascade-yi'].includes(mode())
  const direct=()=>['heFull','yi','yi-large'].includes(mode())
  function options(){
   const fast=mode()==='fast'
   $('gpuField').hidden=fast
-  $('batchField').hidden=!direct()
-  $('riskField').hidden=fast||direct()
-  $('marginField').hidden=direct()
+  $('batchField').hidden=!direct()&&!cascade()
+  $('cascadeBox').hidden=!cascade()
+  $('riskField').hidden=fast||direct()||cascade()
+  $('marginField').hidden=direct()||cascade()
+  if(cascade()){ $('kitInfo').textContent='Turbo מתמלל לפי הפסקות בדיבור. Large בודק קטעים קשים ושומר נוסח נוסף. הורדה ראשונה עד כ־4.7 ג״ב למודלים. נדרש זיכרון לשניהם. התחילו בקטע אחד בכל פעם.';return }
   $('kitInfo').textContent=fast?'פועל על המעבד. אין צורך בכרטיס גרפי.':
    'בהפעלה ראשונה יירדו גם ספריית התמלול ומשקלים של כ־'+(['turbo','cross','yi'].includes(mode())?'1.6':'3.1')+' ג״ב. '+(direct()?'הגדלת מספר הקטעים במקביל דורשת יותר זיכרון.':'הנוסח הראשון נשמר. חפשו את החלופות בקובץ JSON.')
  }
@@ -55,10 +58,15 @@ exit /b 1
  function command(){
   const flags=['--channel',$('labChannel').value]
   if($('labEnhance').checked)flags.push('--enhance')
-  if(!direct()&&$('labMargin').checked)flags.push('--overlap-ms','500')
+  if(!direct()&&!cascade()&&$('labMargin').checked)flags.push('--overlap-ms','500')
   if(mode()!=='fast'){
    if($('labGpu').checked)flags.push('--cuda')
-   if(direct())flags.push('--mode',mode()==='heFull'?'large':mode(),'--batch-size',$('labBatch').value)
+   if(cascade()){
+    flags.push('--mode','cascade','--language',mode().slice(-2),'--batch-size',$('labBatch').value)
+    flags.push('--review-beam',$('cascadeBeam').value)
+    if($('cascadeAll').checked)flags.push('--check-all')
+    if($('cascadeAdopt').checked)flags.push('--adopt')
+   }else if(direct())flags.push('--mode',mode()==='heFull'?'large':mode(),'--batch-size',$('labBatch').value)
    else{
     flags.push('--mode','parallel','--check-model',mode()==='cross'?'yi':mode())
     if($('risk').value==='adaptive')flags.push('--adaptive')
@@ -71,7 +79,7 @@ exit /b 1
   const status=$('archiveStatus')
   try{
    status.textContent='מכין ערכה…'
-   const res=await fetch('kol_archive.py?v=14',{redirect:'error'})
+   const res=await fetch('kol_archive.py?v=15',{redirect:'error'})
    const body=await res.text()
    if(!res.ok||!body.startsWith('"""Kol archive runner.'))throw Error()
    const bytes=s=>new TextEncoder().encode(s)
@@ -82,12 +90,12 @@ exit /b 1
       .replace(' numpy av ||',' numpy av faster-whisper==1.2.1 ||')
    }
    const kit=await Promise.all(['kol_lab.py','kol_train.py','TRAINING.md','ARCHIVE.md','LAB.md'].map(async path=>{
-    const r=await fetch(path+'?v=14',{redirect:'error'})
+    const r=await fetch(path+'?v=15',{redirect:'error'})
     const s=await r.text()
     if(!r.ok||!s.startsWith(path.endsWith('.py')?'"""':'#'))throw Error()
     return [path,bytes(s)]
    }))
-   const helper=await fetch('kol_bridge.py?v=13',{redirect:'error'})
+   const helper=await fetch('kol_bridge.py?v=15',{redirect:'error'})
    const bridge=await helper.text()
    if(!helper.ok||!bridge.includes("Local, single-user ASR"))throw Error()
    const connect=launcher.replace(/kol_archive.py --choose --retry[^\n]*/,'kol_bridge.py')
